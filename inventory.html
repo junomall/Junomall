@@ -861,6 +861,24 @@ button.sheet-link.loading::before {
 .dl-btn:active { transform: scale(.97); }
 .dl-btn:disabled { opacity: .5; cursor: default; }
 .empty-sub { display: block; margin-top: 6px; font-size: 12px; font-weight: 500; color: var(--faint); }
+.empty-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--blue-bg);
+  color: var(--blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform .12s ease-out;
+}
+.empty-jump:active { transform: scale(.97); }
 .l-toast {
   position: fixed;
   left: 50%;
@@ -956,9 +974,10 @@ button.sheet-link.loading::before {
   appearance: none;
 }
 .d-date::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
-.d-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 8px; }
+.d-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
 .d-q {
-  min-height: 40px;
+  min-height: 44px;
+  padding: 0 2px;
   border: 0;
   border-radius: 10px;
   background: var(--fill);
@@ -1615,6 +1634,7 @@ button.sheet-link.loading::before {
         </div>
         <div class="d-quick" id="bQuick">
           <button class="d-q" type="button" data-q="today">오늘</button>
+          <button class="d-q" type="button" data-q="yesterday">어제</button>
           <button class="d-q" type="button" data-q="d7">최근 7일</button>
           <button class="d-q" type="button" data-q="d30">최근 30일</button>
           <button class="d-q" type="button" data-q="all">전체</button>
@@ -1822,6 +1842,7 @@ button.sheet-link.loading::before {
       </div>
       <div class="d-quick" id="sQuick">
         <button class="d-q" type="button" data-q="today">오늘</button>
+        <button class="d-q" type="button" data-q="yesterday">어제</button>
         <button class="d-q" type="button" data-q="d7">최근 7일</button>
         <button class="d-q" type="button" data-q="d30">최근 30일</button>
         <button class="d-q" type="button" data-q="all">전체</button>
@@ -5039,27 +5060,33 @@ if (location.protocol !== "file:") {
     }
 
     let cacheKey = "", cacheList = null;
+    function mapDayRows(d) {
+      const out = [];
+      const arr = ROWS[d] || [];
+      for (let k = 0; k < arr.length; k++) {
+        const r = arr[k];
+        // 판매행: [idx, 수량, 단가, store, (금액=FIFO원가), (비고)] / 구매행: [idx, 수량, 단가, 금액, (store), (비고)]
+        let amt, store;
+        if (hasCode) {
+          store = r[3] || 0;
+          amt = (r.length > 4 && r[4] != null && r[4] !== "" && isFinite(Number(r[4]))) ? Number(r[4]) : r[1] * r[2];
+        } else {
+          amt = r[3];
+          store = (r.length > 4 && r[4] != null) ? (Number(r[4]) || 0) : 2; // 태그 없는 기존 입고 = 미분류
+        }
+        const note = (r.length > 5 && r[5] != null) ? String(r[5]) : "";
+        const hrow = (r.length > 6 && r[6] != null && r[6] !== "") ? Number(r[6]) : 0;
+        out.push([d, r[0], r[1], r[2], amt, store, note, hrow]);
+      }
+      return out;
+    }
     function collect(from, to) {
       const key = from + "|" + to;
       if (key === cacheKey && cacheList) return cacheList;
       const out = [];
       for (let i = lowerBound(dayKeys, from); i < dayKeys.length && dayKeys[i] <= to; i++) {
-        const d = dayKeys[i], arr = ROWS[d];
-        for (let k = 0; k < arr.length; k++) {
-          const r = arr[k];
-          // 판매행: [idx, 수량, 단가, store, (금액=FIFO원가), (비고)] / 구매행: [idx, 수량, 단가, 금액, (store), (비고)]
-          let amt, store;
-          if (hasCode) {
-            store = r[3] || 0;
-            amt = (r.length > 4 && r[4] != null && r[4] !== "" && isFinite(Number(r[4]))) ? Number(r[4]) : r[1] * r[2];
-          } else {
-            amt = r[3];
-            store = (r.length > 4 && r[4] != null) ? (Number(r[4]) || 0) : 2; // 태그 없는 기존 입고 = 미분류
-          }
-          const note = (r.length > 5 && r[5] != null) ? String(r[5]) : "";
-          const hrow = (r.length > 6 && r[6] != null && r[6] !== "") ? Number(r[6]) : 0;
-          out.push([d, r[0], r[1], r[2], amt, store, note, hrow]);
-        }
+        const part = mapDayRows(dayKeys[i]);
+        for (let k = 0; k < part.length; k++) out.push(part[k]);
       }
       cacheKey = key;
       cacheList = out;
@@ -5372,6 +5399,7 @@ if (location.protocol !== "file:") {
     function clampCal(ds) { return ds < M.calFrom ? M.calFrom : (ds > CAL_MAX ? CAL_MAX : ds); }
     function activeQuick() {
       if (state.from === state.to && state.from === TODAY) return "today";
+      if (state.from === state.to && state.from === clampCal(addDays(TODAY, -1))) return "yesterday";
       if (state.to === TODAY && state.from === clampCal(addDays(TODAY, -6))) return "d7";
       if (state.to === TODAY && state.from === clampCal(addDays(TODAY, -29))) return "d30";
       if (state.from === M.calFrom && state.to === ALL_TO) return "all";
@@ -5385,11 +5413,10 @@ if (location.protocol !== "file:") {
       return String(r[6] || "").indexOf("로켓그로스") >= 0;
     }
 
-    // 현재 날짜/기간 + 검색어 + 브랜드 + 거래처 + 사업체 + 출고 구분 필터를 모두 적용한 원본 행 목록
-    function filteredRows() {
+    // 행 목록에 검색어 + 브랜드 + 거래처 + 사업체 + 출고 구분 필터를 적용한다 (filteredRows · 다른 날짜 안내 공용)
+    function filterRows(list) {
       const bv = refreshVendorOptions();
       const savedVendor = loadItemVendorSaved();
-      const list = collect(state.from, state.to);
       const bSel = state.brand, vSel = state.vendor;
       const stSel = useStore ? state.store : "";
       const rgSel = useRg ? state.rg : "";
@@ -5425,6 +5452,29 @@ if (location.protocol !== "file:") {
         });
       }
       return rows;
+    }
+
+    // 현재 날짜/기간 + 검색어 + 브랜드 + 거래처 + 사업체 + 출고 구분 필터를 모두 적용한 원본 행 목록
+    function filteredRows() { return filterRows(collect(state.from, state.to)); }
+
+    // 지금 보고 있는 날짜·기간에 조건에 맞는 내역이 없을 때 → 조건에 맞는 가장 가까운 다른 날짜(주로 어제)를 찾아 준다
+    function findJumpDay() {
+      const curFrom = state.from, curTo = state.to;
+      const scan = (fromIdx, dir) => {
+        for (let n = 0; n < 60 && fromIdx >= 0 && fromIdx < dayKeys.length; n++, fromIdx += dir) {
+          const d = dayKeys[fromIdx];
+          const m = filterRows(mapDayRows(d));
+          if (!m.length) continue;
+          let qty = 0;
+          for (let i = 0; i < m.length; i++) qty += m[i][2];
+          return { date: d, count: m.length, qty: qty };
+        }
+        return null;
+      };
+      // ① 지금 기간보다 앞선 날짜 중 가장 가까운 날(어제 등) → ② 없으면 뒤 날짜 중 가장 가까운 날
+      const prev = scan(lowerBound(dayKeys, curFrom) - 1, -1);
+      if (prev) return prev;
+      return scan(lowerBound(dayKeys, curTo + "\uffff"), 1);
     }
 
     function render() {
@@ -5471,11 +5521,25 @@ if (location.protocol !== "file:") {
       if (vSel) fLabels.push("거래처 " + (vSel === "__none__" ? "미지정" : vSel));
       const pre = fLabels.length ? fLabels.join(" · ") + " · " : "";
 
-      const emptyHtml = '<div class="empty" style="border-radius:0">' +
-        ((q || bSel || vSel || (useStore && state.store !== "") || (useRg && state.rg !== "")) ? "조건에 맞는 내역이 없어요."
+      const hasFilter = !!(q || bSel || vSel || (useStore && state.store !== "") || (useRg && state.rg !== ""));
+      const YESTERDAY = clampCal(addDays(TODAY, -1));
+      const emptyBase = hasFilter ? "조건에 맞는 내역이 없어요."
           : (isDay && state.from === TODAY)
             ? "오늘 내역이 없어요" + (M.to < TODAY ? '<span class="empty-sub">최근 거래일은 ' + M.to + ' (' + wd(M.to) + ')예요</span>' : "")
-            : cfg.emptyMsg + ' · 달력 조회 가능: ' + M.calFrom + ' ~ ' + M.to) + '</div>';
+            : (isDay && state.from === YESTERDAY ? "어제 내역이 없어요" : cfg.emptyMsg + ' · 달력 조회 가능: ' + M.calFrom + ' ~ ' + M.to);
+      let emptyHtml = '<div class="empty" style="border-radius:0">' + emptyBase + '</div>';
+      // 필터 때문에(또는 오늘·어제 날짜에) 비었으면 조건에 맞는 가장 가까운 날짜로 바로 갈 수 있는 버튼을 보여 준다
+      if (!rows.length && (hasFilter || isDay) && dayKeys.length) {
+        const jp = findJumpDay();
+        if (jp) {
+          const isY = jp.date === YESTERDAY;
+          const dayWord = isY ? "어제" : niceDate(jp.date);
+          emptyHtml = '<div class="empty" style="border-radius:0">' + emptyBase +
+            '<span class="empty-sub">조건에 맞는 가장 가까운 내역: ' + esc(dayWord) + ' (' + esc(shortDate(jp.date)) + ') · ' + fmt(jp.count) + '건 · ' + fmt(jp.qty) + '개</span>' +
+            '<button class="empty-jump" type="button" data-jump="' + esc(jp.date) + '">' + esc(dayWord + "(" + shortDate(jp.date) + ") 보기 · " + fmt(jp.count) + "건") + '</button>' +
+            '</div>';
+        }
+      }
 
       // ===== 판매현황: 재고현황과 같은 5열 목록(코드·품목명·수량·입고단가·총금액) + 채널별 펼침 =====
       if (groupBrand) {
@@ -5638,6 +5702,7 @@ if (location.protocol !== "file:") {
       if (!btn) return;
       const qk = btn.dataset.q;
       if (qk === "today") setRange(TODAY, TODAY);
+      else if (qk === "yesterday") { const y = clampCal(addDays(TODAY, -1)); setRange(y, y); }
       else if (qk === "d7") setRange(clampCal(addDays(TODAY, -6)), TODAY);
       else if (qk === "d30") setRange(clampCal(addDays(TODAY, -29)), TODAY);
       else if (qk === "all") setRange(M.calFrom, ALL_TO);
@@ -5729,6 +5794,13 @@ if (location.protocol !== "file:") {
     }
     $list.addEventListener("click", e => {
       const tgt = e.target;
+      // 빈 화면 안내의 "12/28 보기" 버튼 → 그 날짜 하루로 이동 (지금 필터는 그대로 유지)
+      const jumpBtn = tgt && tgt.closest ? tgt.closest(".empty-jump") : null;
+      if (jumpBtn) {
+        const jd = jumpBtn.dataset.jump || "";
+        if (jd) setRange(jd, jd);
+        return;
+      }
       // 판매현황: 목록 안 머리글을 누르면 재고현황처럼 전체 목록 정렬
       const sortBtn = tgt && tgt.closest ? tgt.closest(".sort-th") : null;
       if (sortBtn) {
@@ -6036,7 +6108,7 @@ if (location.protocol !== "file:") {
     rangeTitle: "기간별 품목 합산",
     emptyMsg: "이 날짜·기간에 판매 내역이 없어요.",
     failMsg: "판매현황 데이터를 불러오지 못했어요.",
-    note: SD && SD.meta ? "달력 조회 가능: " + SD.meta.calFrom + " ~ " + SD.meta.calTo + " (최신 판매일 " + SD.meta.to + ")" : ""
+    note: function (m) { return "달력 조회 가능: " + m.calFrom + " ~ " + m.calTo + " (최신 판매일 " + m.to + ")"; }
   });
   if (salesLedger) {
     window.__salesLedger = salesLedger;
