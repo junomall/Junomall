@@ -6379,6 +6379,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (r.mult > 1) badges.push('<span class="dm-badge mult">×' + r.mult + "</span>");
       if (Number(res.shortage || 0) > 0) badges.push('<span class="dm-badge short">부족 ' + cjFmt(res.shortage) + "개 미차감</span>");
       if (Number(res.deducted || 0) > 0 && r.after === 0) badges.push('<span class="dm-badge stockout">품절 전환</span>');
+    } else if (isInc) {
+      badges.push('<span class="dm-badge check">확인 중…</span>');
     } else {
       if (r.kind === "direct") badges.push('<span class="dm-badge direct">직송</span>');
       else if (r.kind === "check") badges.push('<span class="dm-badge check">확인 필요</span>');
@@ -6407,8 +6409,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     } else {
       let curTxt = "";
       if (r.stockQty != null) curTxt = " · 현재고 " + cjFmt(r.stockQty) + "개";
-      const why = (r.kind === "conf" && r.defaultExcluded) ? r.defaultExcluded : "";
-      nums = "<div>필요 <b>" + cjFmt(r.qty) + "</b>개" + curTxt + "</div>" + (why ? "<div>" + escapeHtml(why) + "</div>" : "");
+      nums = "<div>필요 <b>" + cjFmt(r.qty) + "</b>개" + curTxt + "</div>";
     }
     return '<label class="dm-row ' + (isInc ? "inc" : "excl") + '">' +
       '<input type="checkbox" data-row="' + escapeHtml(r.id) + '"' + (isInc ? " checked" : "") + ">" +
