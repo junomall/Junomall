@@ -1523,12 +1523,12 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     }
     return num(r.settleAmount);
   }
-  // 마진율 분모용 매출(상품매출) — 모든 마켓의 마진율 = 순이익 ÷ 매출
-  // 쿠팡은 WING 매출금액 기준이 결제액+배송비라 두 열을 그대로 더한다(일자별요약 상품매출과 같은 기준).
+  // 마진율 분모용 매출(상품매출) — 모든 마켓의 마진율 = 순이익 ÷ 순수 상품매출
+  // 쿠팡은 결제액(S)만 — 배송비(U)는 분모에서 뺀다(6개 마켓 전부 배송비 제외 기준).
   function baseSalesNum(r) {
     if (r.market === "쿠팡") {
       const raw = r.rawRow || [];
-      return num(raw[18]) + num(raw[20]);
+      return num(raw[18]);
     }
     return num(r.productSales);
   }
@@ -1675,9 +1675,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       if (r.market === "지마켓" || r.market === "옥션") return `+${L(cShip)}${rn}`;
       return "";
     };
-    // 마진율 분모 = 매출(상품매출) 열. 쿠팡은 결제액+배송비(=WING 매출금액).
+    // 마진율 분모 = 매출(상품매출) 열. 쿠팡은 결제액(S)만 — 배송비(U) 제외(순수 상품매출).
     const rowSalesTerm = (r, rn) => {
-      if (isCoupangSheet) return `(${L(cPay)}${rn}+${L(cCpShip)}${rn})`;
+      if (isCoupangSheet) return `${L(cPay)}${rn}`;
       if (cSales !== -1) return `${L(cSales)}${rn}`;
       // 매출 열이 없는 예외 헤더는 예전처럼 정산금(+받은 배송비)으로 대체
       const isCarrier = r.isShipCarrier && r.market !== "11번가" && !isCoupangSheet;
