@@ -6531,6 +6531,7 @@ if (location.protocol !== "file:") {
         return resp.json();
       })
       .then(d => {
+        if (d && d.error === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
         if (!d || !d.ok) throw new Error((d && d.error) || "history_error");
         const logs = Array.isArray(d.logs) ? d.logs : [];
         const totalNum = (d.total != null && isFinite(Number(d.total))) ? Number(d.total) : null;
