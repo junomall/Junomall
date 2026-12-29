@@ -6374,11 +6374,6 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     try { localStorage.setItem(MATCH_OVERRIDES_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
   }
   function cjOverrideKey(pickName) { return cjNormLoose(pickName); }
-  function cjGetOverride(overrides, pickName) {
-    const o = overrides || cjReadOverrides();
-    if (!o || !o.items) return null;
-    return o.items[cjOverrideKey(pickName)] || null;
-  }
   function cjSetOverride(pickName, comps, sheet) {
     const o = cjReadOverrides();
     const k = cjOverrideKey(pickName);
