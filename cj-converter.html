@@ -1631,6 +1631,60 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   };
 
   const SETTINGS_KEYS = Object.keys(DEFAULTS);
+
+  // ===== [주노몰 | 우리가게] 사업체별 보내는이 — 스위치를 바꾸면 보내는이(이름·전화·주소)가 함께 전환된다 =====
+  //   사업체별 수정값은 cj_cfg_juno_*/cj_cfg_woori_* 로 따로 보존하고, 없으면 아래 기본값을 쓴다.
+  const SENDER_KEYS = ["senderName", "senderPhone", "senderMobile", "senderZip", "senderAddr"];
+  const COMPANY_SENDER_DEFAULTS = {
+    "주노몰": {
+      senderName: "주노몰",
+      senderPhone: "02-927-3548",
+      senderMobile: "",
+      senderZip: "",
+      senderAddr: "서울특별시 동대문구 하정로 36 광진빌딩 107호"
+    },
+    "우리가게": {
+      senderName: "우리가게",
+      senderPhone: "02-924-2195",
+      senderMobile: "",
+      senderZip: "",
+      senderAddr: "서울특별시 동대문구 하정로 36, 광진빌딩 1층 106호"
+    }
+  };
+  function cjSenderKeyFor(company, k) {
+    return "cj_cfg_" + (company === "우리가게" ? "woori" : "juno") + "_" + k;
+  }
+  function cjCurrentCompany() {
+    try { return localStorage.getItem("cj_cfg_company") === "우리가게" ? "우리가게" : "주노몰"; } catch (e) { return "주노몰"; }
+  }
+  function cjGetSenderSetting(company, k) {
+    const co = company === "우리가게" ? "우리가게" : "주노몰";
+    try {
+      const pv = localStorage.getItem(cjSenderKeyFor(co, k));
+      if (pv !== null) return pv;
+      // 사업체 구분 이전 버전에 저장된 보내는이 값은 주노몰 값으로 이어받는다
+      if (co === "주노몰") {
+        const legacy = localStorage.getItem("cj_cfg_" + k);
+        if (legacy !== null) return legacy;
+      }
+    } catch (e) {}
+    return COMPANY_SENDER_DEFAULTS[co][k];
+  }
+  function cjSaveSenderInputsTo(company) {
+    SENDER_KEYS.forEach(k => {
+      const el = document.getElementById(k);
+      if (!el) return;
+      try { localStorage.setItem(cjSenderKeyFor(company, k), String(el.value)); } catch (e) {}
+    });
+  }
+  function cjApplySenderInputs(company) {
+    SENDER_KEYS.forEach(k => {
+      const el = document.getElementById(k);
+      if (el) el.value = cjGetSenderSetting(company, k);
+    });
+    updateSettingsSummary();
+  }
+
   const CJ_HEADERS = [
     "출고번호", "받는분", "받는분전화", "받는분핸드폰", "우편번호",
     "주소", "상품명", "송장수량", "지불조건", "특이사항",
@@ -1646,6 +1700,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   // Helpers for localStorage (per-key, write only on user action)
   function getSetting(k) {
+    if (SENDER_KEYS.indexOf(k) !== -1) return cjGetSenderSetting(cjCurrentCompany(), k);
     try {
       const v = localStorage.getItem("cj_cfg_" + k);
       return v === null ? DEFAULTS[k] : v;
@@ -1654,7 +1709,10 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     }
   }
   function setSetting(k, v) {
-    try { localStorage.setItem("cj_cfg_" + k, String(v)); } catch {}
+    try {
+      if (SENDER_KEYS.indexOf(k) !== -1) localStorage.setItem(cjSenderKeyFor(cjCurrentCompany(), k), String(v));
+      else localStorage.setItem("cj_cfg_" + k, String(v));
+    } catch {}
   }
 
   function loadSettingsUI() {
@@ -6192,8 +6250,11 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   function cjCompany() { return cjReadCompany(); }
   function cjSetCompany(name) {
     const prev = cjCompany();
+    // 지금 화면의 보내는이 값을 떠나는 사업체의 값으로 저장해 두고, 새 사업체의 보내는이로 바꾼다
+    cjSaveSenderInputsTo(prev);
     const co = cjWriteCompany(name);
     cjUpdateCompanyUI();
+    cjApplySenderInputs(co);
     if (prev !== co && deductUI.open) {
       if (deductUI.phase === "preview" && !deductUI.busy && !deductUI.dirty) cjRunPreview(false);
       else cjRenderDeductModal();
