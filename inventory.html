@@ -1167,6 +1167,50 @@ button.sheet-link.loading::before {
   .sales-ch-row .sub-code { font-size: 10px; }
   .sales-ch-row .ch-pill { font-size: 9px; padding: 1px 4px; }
 }
+/* 판매현황 채널 줄 ✏️ 수정 버튼 + 펼친 개별 내역 (v7 editHistory) */
+.sub-row.sales-ch-row { grid-template-columns: 120px minmax(0, 1fr) 54px 74px 86px 56px; }
+.sub-row.sales-entry-row {
+  grid-template-columns: 120px minmax(0, 1fr) 54px 74px 86px 56px;
+  background: var(--card);
+  padding-left: 22px;
+}
+.sales-edit-cell { display: flex; justify-content: flex-end; align-items: center; }
+.sales-edit-btn {
+  width: 52px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--blue-bg);
+  color: var(--blue);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease-out;
+}
+.sales-edit-btn:active { transform: scale(.96); }
+.sales-entry-row .entry-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--quiet);
+  font-size: 11px;
+}
+.sales-entry-row .col-num { font-size: 12px; font-weight: 600; }
+@media (max-width: 560px) {
+  .sub-row.sales-ch-row, .sub-row.sales-entry-row {
+    grid-template-columns: 58px minmax(0, 1fr) 40px 54px 66px 44px;
+    gap: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .sales-edit-btn { width: 44px; font-size: 10px; }
+  .sales-entry-row .entry-note { font-size: 10px; }
+}
 .item-row.sales-total-row { cursor: default; background: var(--fill); border-top: 2px solid var(--border, #D1D5DB); }
 .item-row.sales-total-row:hover { background: var(--fill); }
 .item-row.sales-total-row .col-code { font-family: inherit; color: var(--text); font-size: 12px; font-weight: 800; }
@@ -1964,6 +2008,41 @@ button.sheet-link.loading::before {
       <button class="p-btn danger" type="button" id="pEditDelete">삭제</button>
       <button class="p-btn" type="button" id="pEditCancel">취소</button>
       <button class="p-btn primary" type="button" id="pEditSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="backdrop" id="sEditBackdrop">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sEditTitle" id="sEditSheet">
+    <div class="sheet-head">
+      <h2 class="sheet-title" id="sEditTitle">판매 내역 수정</h2>
+      <button class="close-btn" id="sEditClose" type="button" aria-label="닫기">×</button>
+    </div>
+    <div class="p-edit-item" id="sEditItem"></div>
+    <div class="p-edit-info" id="sEditInfo"></div>
+    <div class="p-edit-warn" id="sEditWarn"></div>
+    <div class="p-edit-grid">
+      <label class="p-edit-field">사업체/채널
+        <select class="p-input" id="sEditChannel">
+          <option value="주노몰">주노몰</option>
+          <option value="우리가게">우리가게</option>
+          <option value="로켓그로스">로켓그로스</option>
+          <option value="로켓그로스 (우리가게)">로켓그로스 (우리가게)</option>
+        </select>
+      </label>
+      <label class="p-edit-field">수량
+        <input class="p-input" id="sEditQty" type="number" inputmode="numeric" min="1" step="1">
+      </label>
+    </div>
+    <label class="p-edit-field">비고/메모
+      <input class="p-input" id="sEditNote" type="text" placeholder="예: 확정 ×1 · 주문번호 · 메모" autocomplete="off">
+    </label>
+    <div class="p-edit-info" id="sEditHint">사업체 태그([주노몰]/[우리가게]/[로켓그로스])는 채널에 맞춰 자동으로 붙어요. 수량을 바꾸면 선입선출(FIFO)로 로트가 자동 조정돼요(늘리면 오래된 로트부터 차감, 줄이면 최근 차감분 복원).</div>
+    <div class="p-edit-amt" id="sEditAmt"></div>
+    <div class="p-edit-err" id="sEditErr"></div>
+    <div class="p-edit-actions">
+      <button class="p-btn" type="button" id="sEditCancel">취소</button>
+      <button class="p-btn primary" type="button" id="sEditSave">저장</button>
     </div>
   </div>
 </div>
@@ -5280,7 +5359,7 @@ if (location.protocol !== "file:") {
         let ch = g.chMap.get(ci.key);
         if (!ch) {
           ch = { key: ci.key, store: storeN, isRg: isRg, label: ci.label, pill: ci.pill, sub: ci.sub, ord: ci.ord,
-                 qty: 0, amt: 0, n: 0, units: [], dates: [] };
+                 qty: 0, amt: 0, n: 0, units: [], dates: [], entries: [] };
           g.chMap.set(ci.key, ch);
           g.channels.push(ch);
         }
@@ -5288,13 +5367,22 @@ if (location.protocol !== "file:") {
         ch.amt += r[4];
         ch.n += 1;
         ch.units.push(r[3]);
+        ch.entries.push({ hrow: Number(r[7]) || 0, date: r[0], qty: r[2], unit: r[3], amt: r[4], note: r[6] || "" });
         if (ch.dates.indexOf(r[0]) < 0) ch.dates.push(r[0]);
       }
       out.forEach(g => {
         g.unit = mergedUnitOf(g);
         g.dates.sort();
         g.channels.sort((a, b) => (b.amt - a.amt) || (b.qty - a.qty) || (a.ord - b.ord));
-        g.channels.forEach(ch => { ch.unit = mergedUnitOf(ch); ch.dates.sort(); });
+        g.channels.forEach(ch => {
+          ch.unit = mergedUnitOf(ch);
+          ch.dates.sort();
+          ch.cid = g.key + "||" + ch.key;
+          ch.entries.sort((a, b) => {
+            if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+            return (a.hrow || 1e9) - (b.hrow || 1e9);
+          });
+        });
         g.hasMulti = g.channels.length > 1;
       });
       return out;
@@ -5353,18 +5441,53 @@ if (location.protocol !== "file:") {
       return parts.join(" · ");
     }
 
-    function salesSubRowHtml(ch, isDay) {
+    function salesSubRowHtml(ch, isDay, g) {
       const negQ = ch.qty < 0 ? " neg" : "";
       const negA = ch.amt < 0 ? " neg" : "";
       const dates = ch.dates.map(d => shortDate(d)).join(", ");
       const tip = (dates ? dates + " · " : "") + ch.label + (ch.isRg && ch.sub !== "주노몰" ? " (" + ch.sub + ")" : "") + " · " + fmt(ch.n) + "건";
-      return (
+      const editableCount = ch.entries.filter(e => e.hrow > 0).length;
+      let btn = "";
+      if (editableCount > 0) {
+        if (ch.entries.length === 1) {
+          const hrow = ch.entries[0].hrow;
+          btn = '<button class="sales-edit-btn" type="button" data-hrow="' + hrow + '" aria-label="' + esc((g ? g.name : "") + " 판매 내역 수정") + '">✏️ 수정</button>';
+        } else {
+          const isOpenCh = expandedCh.has(ch.cid);
+          btn = '<button class="sales-edit-btn" type="button" data-cid="' + esc(ch.cid) + '" aria-expanded="' + (isOpenCh ? "true" : "false") + '" aria-label="' + esc((g ? g.name : "") + " " + ch.label + " " + fmt(ch.entries.length) + "건 펼쳐서 수정") + '">✏️ 수정</button>';
+        }
+      }
+      let html =
         '<div class="sub-row sales-ch-row" title="' + esc(tip) + '">' +
           '<div class="sub-code">└ <span class="ch-pill ' + ch.pill + '">' + esc(ch.label) + '</span></div>' +
           '<div class="sub-name">' + esc(channelDetailText(ch, isDay)) + '</div>' +
           '<div class="col-num' + negQ + '">' + fmt(ch.qty) + '<span class="u">개</span></div>' +
           '<div class="col-num">' + fmt(ch.unit) + '</div>' +
           '<div class="col-num' + negA + '">' + fmt(ch.amt) + '</div>' +
+          '<div class="sales-edit-cell">' + btn + '</div>' +
+        '</div>';
+      if (ch.entries.length > 1 && expandedCh.has(ch.cid)) {
+        html += ch.entries.map(e => salesEntryRowHtml(e, g)).join("");
+      }
+      return html;
+    }
+
+    // 채널 줄을 펼쳤을 때 보이는 개별 판매(출고) 1건 줄 — historyRow가 있는 줄만 ✏️ 수정 버튼
+    function salesEntryRowHtml(e, g) {
+      const negQ = e.qty < 0 ? " neg" : "";
+      const negA = e.amt < 0 ? " neg" : "";
+      const noteTxt = e.note || "";
+      const btn = e.hrow > 0
+        ? '<button class="sales-edit-btn" type="button" data-hrow="' + e.hrow + '" aria-label="' + esc((g ? g.name : "") + " 판매 내역 수정") + '">✏️ 수정</button>'
+        : "";
+      return (
+        '<div class="sub-row sales-entry-row" title="' + esc(noteTxt) + '">' +
+          '<div class="sub-code">└ ' + esc(shortDate(e.date)) + '</div>' +
+          '<div class="entry-note">' + esc(noteTxt || "—") + '</div>' +
+          '<div class="col-num' + negQ + '">' + fmt(e.qty) + '<span class="u">개</span></div>' +
+          '<div class="col-num">' + fmt(e.unit) + '</div>' +
+          '<div class="col-num' + negA + '">' + fmt(e.amt) + '</div>' +
+          '<div class="sales-edit-cell">' + btn + '</div>' +
         '</div>'
       );
     }
@@ -5389,7 +5512,7 @@ if (location.protocol !== "file:") {
             '<div class="col-num price">' + fmt(g.unit) + '<span class="u">원</span></div>' +
             '<div class="col-num amt' + negA + '">' + fmt(g.amt) + '</div>' +
           '</button>' +
-          '<div class="sub-rows">' + g.channels.map(ch => salesSubRowHtml(ch, isDay)).join("") + '</div>' +
+          '<div class="sub-rows">' + g.channels.map(ch => salesSubRowHtml(ch, isDay, g)).join("") + '</div>' +
         '</div>'
       );
     }
@@ -5482,6 +5605,7 @@ if (location.protocol !== "file:") {
     }
 
     const expanded = new Set();
+    const expandedCh = new Set(); // 판매현황: 여러 건 채널 줄을 펼쳐 개별 내역(✏️ 수정)을 보여 줄 때
 
     // 로켓그로스 출고행 판별: 비고(사유 · 상세 · 메모)에 '로켓그로스'가 들어 있으면 로켓그로스 입고분
     function isRocketRow(r) {
@@ -5880,6 +6004,21 @@ if (location.protocol !== "file:") {
       const sortBtn = tgt && tgt.closest ? tgt.closest(".sort-th") : null;
       if (sortBtn) {
         toggleSalesSort(sortBtn.dataset.sort);
+        return;
+      }
+      // 판매현황: 채널 줄 ✏️ 수정 — 1건 채널이면 바로 수정 시트, 여러 건 채널이면 개별 내역 펼치기
+      const salesEditBtn = tgt && tgt.closest ? tgt.closest(".sales-edit-btn") : null;
+      if (salesEditBtn) {
+        const shr = Number(salesEditBtn.dataset.hrow || 0);
+        if (shr > 0) {
+          if (typeof openSalesEdit === "function") openSalesEdit(shr);
+          return;
+        }
+        const cid = salesEditBtn.dataset.cid || "";
+        if (cid) {
+          if (expandedCh.has(cid)) expandedCh.delete(cid); else expandedCh.add(cid);
+          render();
+        }
         return;
       }
       const act = tgt && tgt.closest ? tgt.closest(".s-act-btn") : null;
@@ -6326,13 +6465,15 @@ if (location.protocol !== "file:") {
     const SD = window.SALES_DATA;
     const list = (logs || []).filter(row => row && typeof row === "object" && row.length >= 5);
     const purchase = mergePurchaseHistoryLogs(PD, list, !!(meta && meta.purchaseComplete));
-    const sales = mergeSalesHistoryLogs(SD, list);
+    const sales = mergeSalesHistoryLogs(SD, list, !!(meta && meta.salesComplete));
     return {
       added: purchase.added,
       changed: purchase.changed || 0,
       removed: purchase.removed || 0,
       latest: purchase.latest,
       addedSales: sales.added,
+      changedSales: sales.changed || 0,
+      removedSales: sales.removed || 0,
       salesLatest: sales.latest
     };
   }
@@ -6526,8 +6667,11 @@ if (location.protocol !== "file:") {
   }
 
   // ---- 출고 로그 → SALES_DATA (행: [품목idx, 수량, 단가(FIFO평균), store, 금액(실제 FIFO원가), 비고?]) ----
-  function mergeSalesHistoryLogs(SD, logs) {
-    if (!SD || !SD.rows || !SD.items || !SD.meta) return { added: 0, latest: "" };
+  // ---- 출고 로그 → SALES_DATA (행: [품목idx, 수량, 단가(FIFO평균), store, 금액(실제 FIFO원가), 비고?, historyRow?]) ----
+  //  v7: historyRow(시트 입출고내역 행 번호)로 행 신원을 추적한다 → 판매현황 ✏️ 수정 뒤 값이 바뀌어도 같은 줄이 갱신되고
+  //      시트에서 지워진 출고 행은 정리된다. (예전 v4·정적 백업 행은 historyRow 없이 기존처럼 병합)
+  function mergeSalesHistoryLogs(SD, logs, complete) {
+    if (!SD || !SD.rows || !SD.items || !SD.meta) return { added: 0, changed: 0, removed: 0, latest: "" };
     const items = SD.items;
     const rows = SD.rows;
     const M = SD.meta;
@@ -6577,13 +6721,20 @@ if (location.protocol !== "file:") {
       return idx;
     }
 
-    // 중복 방지: 로그 한 줄의 내용(날짜·코드·품목명·수량·단가·금액·사유·상세·비고)별로
-    // 지금까지 병합한 횟수를 기록해 두고, 이번에 들어온 n번째 동일 로그가 그 횟수를 넘을 때만 새 행으로 추가.
-    // → 새로고침/재호출을 반복해도 같은 로그는 절대 중복 합산되지 않는다.
+    // 이미 시트 동기화로 연결해 둔 판매행(historyRow 포함) 색인 — r[6] = historyRow
+    const liveByRow = {};
+    Object.keys(rows).forEach(d => {
+      (rows[d] || []).forEach(r => {
+        if (r && r.length > 6 && r[6]) liveByRow[String(r[6])] = { date: d, row: r };
+      });
+    });
+
+    // 예전 v4 응답(historyRow 없음)용 중복 방지 카운터
     const merged = SD._histCounts || (SD._histCounts = {});
     const batch = {};
-    const byDate = {};
+    const parsed = [];
     logs.forEach(row => {
+      if (!row || row.length < 5) return;
       const type = String(row[1] == null ? "" : row[1]).trim();
       if (type !== "출고") return;
       const date = normalizeLogDate(row[0]);
@@ -6601,39 +6752,104 @@ if (location.protocol !== "file:") {
       const sp = detail.indexOf(" / ");
       if (sp > 0) code = detail.slice(0, sp).trim();
       const store = salesLogStore(row);
+      const hrow = (row.length > 9 && row[9] != null && row[9] !== "") ? Number(row[9]) : 0;
       const key = [date, type, code, name.replace(/\s+/g, " ").toLowerCase(), qty, unit, amt, reason, detail, note].join("|");
-      batch[key] = (batch[key] || 0) + 1;
-      if (batch[key] <= (merged[key] || 0)) return; // 이미 반영된 로그
-      if (!byDate[date]) byDate[date] = [];
-      byDate[date].push({
-        key: key, code: code, name: name, qty: qty, unit: unit, amt: amt, store: store,
-        reason: reason, detail: detail, note: note,
+      parsed.push({
+        key: key, code: code, name: name, date: date, qty: qty, unit: unit, amt: amt, store: store,
+        reason: reason, detail: detail, note: note, hrow: hrow,
         noteText: [reason, detail, note].filter(Boolean).join(" · ")
       });
     });
 
-    let added = 0;
-    let latest = "";
-    Object.keys(byDate).sort().forEach(date => {
-      if (!rows[date]) rows[date] = [];
-      byDate[date].forEach(h => {
+    let added = 0, changed = 0, removed = 0, latest = "";
+    const seenRows = {};
+    const anyWithRow = parsed.some(h => h.hrow > 0);
+    const anyWithoutRow = parsed.some(h => !h.hrow);
+
+    parsed.forEach(h => {
+      if (h.date > latest) latest = h.date;
+      if (h.hrow) {
+        const key = String(h.hrow);
+        seenRows[key] = true;
+        const existing = liveByRow[key];
+        if (existing) {
+          const r = existing.row;
+          const it = items[r[0]] || ["", ""];
+          const oldName = String(it[1] == null ? "" : it[1]).trim();
+          const oldNote = String(r[5] == null ? "" : r[5]);
+          const isChanged = existing.date !== h.date || oldName !== h.name || Number(r[1]) !== h.qty || Number(r[2]) !== h.unit
+            || Number(r[3]) !== h.store || Number(r[4]) !== h.amt || oldNote !== h.noteText;
+          if (isChanged) {
+            const idx = findOrAddItem(h.code, h.name);
+            if (existing.date !== h.date) {
+              const oldArr = rows[existing.date] || [];
+              const at = oldArr.indexOf(r);
+              if (at >= 0) oldArr.splice(at, 1);
+              if (!rows[h.date]) rows[h.date] = [];
+              rows[h.date].push(r);
+              existing.date = h.date;
+            }
+            r[0] = idx; r[1] = h.qty; r[2] = h.unit; r[3] = h.store; r[4] = h.amt;
+            while (r.length < 6) r.push("");
+            r[5] = h.noteText; r[6] = h.hrow;
+            changed++;
+          }
+          return;
+        }
+        // 새 시트 로그: 정적 백업에 같은 날짜·같은 값의 '연결 없는 행'이 있으면 그 행을 이 로그에 연결 (중복 추가 방지)
+        const dateArr = rows[h.date] || [];
+        for (let i = 0; i < dateArr.length; i++) {
+          const e = dateArr[i];
+          if (!e || (e.length > 6 && e[6])) continue;
+          const it = items[e[0]] || ["", ""];
+          const ecode = String(it[0] == null ? "" : it[0]).trim();
+          const ename = String(it[1] == null ? "" : it[1]).trim();
+          const codeOk = h.code ? (ecode === h.code) : (ename === h.name);
+          if (Number(e[1]) === h.qty && Number(e[2]) === h.unit && Number(e[4]) === h.amt && codeOk && (Number(e[3]) || 0) === h.store) {
+            while (e.length < 6) e.push("");
+            e[5] = h.noteText; e[6] = h.hrow;
+            liveByRow[key] = { date: h.date, row: e };
+            changed++;
+            return;
+          }
+        }
         const idx = findOrAddItem(h.code, h.name);
-        // 금액은 입출고내역에 기록된 실제 FIFO 원가(col 5) 그대로. 비고/사유/상세는 6번째 열에 보존(행 title·SD.notes)
-        const r = [idx, h.qty, h.unit, h.store, h.amt];
-        if (h.noteText) r.push(h.noteText);
-        rows[date].push(r);
-        if (!SD.notes) SD.notes = {};
-        SD.notes[h.key] = { date: date, reason: h.reason, detail: h.detail, note: h.note, store: h.store };
+        if (!rows[h.date]) rows[h.date] = [];
+        // 비고 자리는 항상 6번째(빈 문자열이어도) — 7번째가 historyRow
+        const newRow = [idx, h.qty, h.unit, h.store, h.amt, h.noteText || "", h.hrow];
+        rows[h.date].push(newRow);
+        liveByRow[key] = { date: h.date, row: newRow };
         added++;
-      });
-      latest = date;
+        return;
+      }
+      // v4처럼 historyRow가 없는 응답: 기존 병합 방식 그대로 (같은 값 행이 이미 반영됐으면 건너뜀)
+      batch[h.key] = (batch[h.key] || 0) + 1;
+      if (batch[h.key] <= (merged[h.key] || 0)) return;
+      const idx = findOrAddItem(h.code, h.name);
+      if (!rows[h.date]) rows[h.date] = [];
+      // 금액은 입출고내역에 기록된 실제 FIFO 원가(col 5) 그대로. 비고/사유/상세는 6번째 열에 보존(행 title)
+      const r = [idx, h.qty, h.unit, h.store, h.amt];
+      if (h.noteText) r.push(h.noteText);
+      rows[h.date].push(r);
+      added++;
     });
     Object.keys(batch).forEach(k => { if ((merged[k] || 0) < batch[k]) merged[k] = batch[k]; });
 
-    if (added > 0) {
+    // 전체 출고 목록을 받은 v6+ 응답일 때만: 시트에서 지워진 출고 행을 메모리에서도 제거
+    if (complete && anyWithRow && !anyWithoutRow) {
+      Object.keys(liveByRow).forEach(k => {
+        if (seenRows[k]) return;
+        const e = liveByRow[k];
+        const arr = rows[e.date] || [];
+        const at = arr.indexOf(e.row);
+        if (at >= 0) { arr.splice(at, 1); removed++; }
+      });
+    }
+
+    if (added || changed || removed) {
       const dates = Object.keys(rows).filter(d => rows[d] && rows[d].length).sort();
-      const minDate = dates[0];
-      const maxDate = dates[dates.length - 1];
+      const minDate = dates[0] || M.from;
+      const maxDate = dates[dates.length - 1] || M.to;
       M.from = (M.from && M.from < minDate) ? M.from : minDate;
       M.calFrom = (M.calFrom && M.calFrom < minDate) ? M.calFrom : minDate;
       M.to = maxDate;
@@ -6642,18 +6858,22 @@ if (location.protocol !== "file:") {
       M.days = dates.length;
       M.itemCount = items.length;
       M.historyTo = maxDate;
-      if (!Array.isArray(M.storeTotals)) M.storeTotals = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-      Object.keys(byDate).forEach(date => {
-        byDate[date].forEach(h => {
-          const st = M.storeTotals[h.store] || (M.storeTotals[h.store] = [0, 0, 0]);
-          st[0] += 1; st[1] += h.qty; st[2] += h.amt;
-        });
-      });
+      const st = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (let i = 0; i < dates.length; i++) {
+        const arr = rows[dates[i]];
+        for (let k = 0; k < arr.length; k++) {
+          const r = arr[k];
+          const si = (r.length > 3 && r[3] != null) ? (Number(r[3]) || 0) : 0;
+          const t = st[si] || (st[si] = [0, 0, 0]);
+          t[0] += 1; t[1] += Number(r[1]) || 0; t[2] += Number(r[4]) || 0;
+        }
+      }
+      M.storeTotals = st;
     }
-    return { added: added, latest: latest || (M && M.to) || "" };
+    return { added: added, changed: changed, removed: removed, latest: latest || (M && M.to) || "" };
   }
 
-  let historyInfo = { loaded: false, added: 0, addedSales: 0, changed: 0, removed: 0, total: 0, salesTotal: 0, latest: "", salesLatest: "", error: "", at: 0 };
+  let historyInfo = { loaded: false, added: 0, addedSales: 0, changed: 0, removed: 0, changedSales: 0, removedSales: 0, total: 0, salesTotal: 0, latest: "", salesLatest: "", error: "", at: 0 };
   let historyInFlight = null;
   // 미니앱은 app.py(/api/history?type=입고|출고|반품입고), PC용 HTML은 window.__PURCHASE_HISTORY_URL · window.__SALES_HISTORY_URL · window.__RETURN_HISTORY_URL(Apps Script 직접) 사용
   function historyUrlFor(type) {
@@ -6683,7 +6903,7 @@ if (location.protocol !== "file:") {
         const logs = Array.isArray(d.logs) ? d.logs : [];
         const totalNum = (d.total != null && isFinite(Number(d.total))) ? Number(d.total) : null;
         const complete = totalNum != null ? (logs.length >= totalNum) : (logs.length < 500);
-        return { logs: logs, complete: complete, lotInfo: (d.lotInfo && typeof d.lotInfo === "object") ? d.lotInfo : {} };
+        return { logs: logs, complete: complete, lotInfo: (d.lotInfo && typeof d.lotInfo === "object") ? d.lotInfo : {}, version: d.version ? String(d.version) : "" };
       });
   }
   async function fetchHistoryLogsCombined(type) {
@@ -6699,7 +6919,8 @@ if (location.protocol !== "file:") {
     return {
       logs: (a.logs || []).concat(bOk ? (b.logs || []) : []),
       complete: !!a.complete && bOk && !!b.complete,
-      lotInfo: Object.assign({}, a.lotInfo || {}, bOk ? (b.lotInfo || {}) : {})
+      lotInfo: Object.assign({}, a.lotInfo || {}, bOk ? (b.lotInfo || {}) : {}),
+      version: a.version || ""
     };
   }
   async function fetchHistoryLogs(type, force) {
@@ -6738,6 +6959,33 @@ if (location.protocol !== "file:") {
     window.__purchaseLogsByRow = logMap;
     window.__purchaseLotInfo = lotInfo || {};
   }
+  // v7: 출고 로그 → 판매현황 ✏️ 수정용 맵 (historyRow → 시트 행 정보)
+  function buildSalesUiMaps(sLogs) {
+    const logMap = {};
+    (sLogs || []).forEach(row => {
+      if (!row || row.length < 10) return;
+      const hrow = Number(row[9]);
+      if (!hrow) return;
+      const type = String(row[1] == null ? "" : row[1]).trim();
+      if (type !== "출고") return;
+      const detail = String(row[7] == null ? "" : row[7]).trim();
+      let code = "";
+      const sp = detail.indexOf(" / ");
+      if (sp > 0) code = detail.slice(0, sp).trim();
+      logMap[String(hrow)] = {
+        historyRow: hrow,
+        date: normalizeLogDate(row[0]),
+        name: String(row[2] == null ? "" : row[2]).trim(),
+        qty: Number(row[3]), unit: Number(row[4]),
+        amt: Number(row[5]) || Number(row[3]) * Number(row[4]),
+        reason: String(row[6] == null ? "" : row[6]).trim(),
+        detail: detail,
+        note: String(row[8] == null ? "" : row[8]).trim(),
+        code: code
+      };
+    });
+    window.__salesLogsByRow = logMap;
+  }
 
   window.refreshPurchaseHistory = async function (opts) {
     opts = opts || {};
@@ -6765,13 +7013,17 @@ if (location.protocol !== "file:") {
         if (!sOk) errs.push("출고 " + (sRes && sRes.__err));
         if (!pOk && !sOk) throw new Error(errs.join(" / "));
         if (pOk) buildPurchaseUiMaps(pLogs, Object.assign({}, (pRes && pRes.lotInfo) || {}, (sRes && sRes.lotInfo) || {}));
-        const res = mergeHistoryLogs(pLogs.concat(sLogs), { purchaseComplete: pOk && !!pRes.complete });
+        if (sOk) buildSalesUiMaps(sLogs);
+        if (sOk && sRes.version) window.__invHistoryVersion = sRes.version;
+        const res = mergeHistoryLogs(pLogs.concat(sLogs), { purchaseComplete: pOk && !!pRes.complete, salesComplete: sOk && !!sRes.complete });
         historyInfo = {
           loaded: true,
           added: (historyInfo.added || 0) + (res.added || 0),
           addedSales: (historyInfo.addedSales || 0) + (res.addedSales || 0),
           changed: (historyInfo.changed || 0) + (res.changed || 0),
           removed: (historyInfo.removed || 0) + (res.removed || 0),
+          changedSales: (historyInfo.changedSales || 0) + (res.changedSales || 0),
+          removedSales: (historyInfo.removedSales || 0) + (res.removedSales || 0),
           total: pLogs.length,
           salesTotal: sLogs.length,
           latest: res.latest || "",
@@ -6785,7 +7037,7 @@ if (location.protocol !== "file:") {
         if ((res.added || res.changed || res.removed || force) && window.__purchaseLedger && typeof window.__purchaseLedger.applyData === "function") {
           window.__purchaseLedger.applyData();
         }
-        if (res.addedSales > 0 && window.__salesLedger && typeof window.__salesLedger.applyData === "function") {
+        if ((res.addedSales || res.changedSales || res.removedSales || force) && window.__salesLedger && typeof window.__salesLedger.applyData === "function") {
           window.__salesLedger.applyData();
         }
         if (!opts.silent && typeof showLToast === "function") {
@@ -6794,6 +7046,8 @@ if (location.protocol !== "file:") {
           if (res.addedSales > 0) parts.push("출고 " + res.addedSales + "건");
           if (res.changed > 0) parts.push("입고 " + res.changed + "건 갱신");
           if (res.removed > 0) parts.push("입고 " + res.removed + "건 정리");
+          if (res.changedSales > 0) parts.push("판매 " + res.changedSales + "건 갱신");
+          if (res.removedSales > 0) parts.push("판매 " + res.removedSales + "건 정리");
           showLToast(parts.length ? "✅ 실시간 내역 " + parts.join(" · ") + "을 반영했어요" : "실시간 입출고 내역 최신 상태예요 (입고 " + pLogs.length + "건 · 출고 " + sLogs.length + "건)");
         }
         return historyInfo;
@@ -6801,6 +7055,7 @@ if (location.protocol !== "file:") {
         historyInfo = {
           loaded: historyInfo.loaded, added: historyInfo.added || 0, addedSales: historyInfo.addedSales || 0,
           changed: historyInfo.changed || 0, removed: historyInfo.removed || 0,
+          changedSales: historyInfo.changedSales || 0, removedSales: historyInfo.removedSales || 0,
           total: historyInfo.total || 0, salesTotal: historyInfo.salesTotal || 0,
           latest: historyInfo.latest || "", salesLatest: historyInfo.salesLatest || "",
           error: String((e && e.message) || e), at: historyInfo.at || 0
@@ -7041,6 +7296,180 @@ if (location.protocol !== "file:") {
     }
   }
   window.__purchaseEditApi = { open: openPurchaseEdit, close: closePurchaseEdit, save: savePurchaseEdit, askDelete: askDeletePurchase, confirmDelete: doDeletePurchase };
+
+  // ===== v7: 판매현황 출고 내역 수정 시트 (수량 · 사업체/채널 · 비고/메모) =====
+  let sEditRow = null;
+  let sEditBusy = false;
+
+  function stripChannelTags(text) {
+    let s = String(text == null ? "" : text).trim();
+    let prev = "";
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^\[(주노몰|우리가게|로켓그로스)\]\s*/, "").trim();
+    }
+    return s;
+  }
+  function salesChannelFromLog(log) {
+    const full = [log.reason, log.detail, log.note].join(" ");
+    const rocket = full.indexOf("로켓그로스") >= 0;
+    const woori = full.indexOf("우리가게") >= 0;
+    if (rocket && woori) return "로켓그로스 (우리가게)";
+    if (rocket) return "로켓그로스";
+    if (woori) return "우리가게";
+    return "주노몰";
+  }
+  function setSErr(msg) {
+    const el = $("sEditErr");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("show", !!msg);
+  }
+  function setSWarn(msg) {
+    const el = $("sEditWarn");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("show", !!msg);
+  }
+  function updateSEditAmt() {
+    const amtEl = $("sEditAmt");
+    if (!amtEl || !sEditRow) return;
+    const lg = sEditRow.log;
+    const q = toEditNum($("sEditQty").value);
+    if (isFinite(q) && q !== lg.qty) {
+      amtEl.textContent = "현재 " + fmt(lg.qty) + "개 → " + fmt(q) + "개 · 저장하면 선입선출(FIFO) 로트와 원가가 다시 계산돼요.";
+    } else {
+      amtEl.textContent = "현재 " + fmt(lg.qty) + "개 · FIFO 원가 " + fmt(lg.amt) + "원 (" + fmt(lg.unit) + "원/개)";
+    }
+  }
+  function setSEditBusy(busy, label) {
+    sEditBusy = !!busy;
+    ["sEditSave", "sEditCancel", "sEditClose"].forEach(id => { const el = $(id); if (el) el.disabled = !!busy; });
+    const save = $("sEditSave");
+    if (save) save.textContent = busy ? (label || "저장 중…") : "저장";
+  }
+  function openSalesEdit(historyRow) {
+    const log = (window.__salesLogsByRow || {})[String(historyRow)];
+    if (!log) {
+      showLToast("이 판매 내역 정보를 찾지 못했어요. 새로고침 후 다시 시도해 주세요.");
+      return;
+    }
+    const channel = salesChannelFromLog(log);
+    const memo = stripChannelTags(log.note);
+    sEditRow = { historyRow: historyRow, log: log, origQty: log.qty, origChannel: channel, origMemo: memo };
+    sEditBusy = false;
+    $("sEditItem").textContent = log.name + (log.code ? "  ·  " + log.code : "");
+    $("sEditInfo").textContent = log.date + " · 판매(출고) " + fmt(log.qty) + "개 · FIFO 원가 " + fmt(log.amt) + "원" + (log.reason ? " · " + log.reason : "");
+    $("sEditChannel").value = channel;
+    $("sEditQty").value = log.qty;
+    $("sEditNote").value = memo;
+    setSErr("");
+    setSEditBusy(false);
+    const ver = String(window.__invHistoryVersion || "");
+    if (ver && ver !== "v7") {
+      setSWarn("시트 Apps Script가 아직 " + ver + "예요. 수정 내용은 v7 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.");
+    } else {
+      setSWarn("");
+    }
+    updateSEditAmt();
+    $("sEditBackdrop").classList.add("open");
+  }
+  function closeSalesEdit() {
+    if (sEditBusy) return;
+    const bd = $("sEditBackdrop");
+    if (bd) bd.classList.remove("open");
+    sEditRow = null;
+    setSErr("");
+    setSWarn("");
+  }
+  async function postSaleEdit(body) {
+    let resp;
+    const pc = window.__PURCHASE_ACTION_URL;
+    if (typeof pc === "string" && pc) {
+      // PC용 HTML: Apps Script v7로 직접 POST (text/plain)
+      resp = await fetch(pc, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({ token: (window.JM_AUTH ? window.JM_AUTH.get() : ""), action: "editHistory" }, body))
+      });
+    } else {
+      resp = await fetch("api/sale/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }
+    let d = null;
+    try { d = await resp.json(); } catch (e) {}
+    if (!resp.ok || !d || !d.ok) {
+      const err = new Error((d && (d.error || d.message)) || ("요청 실패 (HTTP " + resp.status + ")"));
+      if (d && d.error === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      if (d && d.errorCode) err.code = d.errorCode;
+      if (d && !d.errorCode && d.error) err.code = d.error;
+      throw err;
+    }
+    return d;
+  }
+  function salesEditErrText(e) {
+    const code = e && e.code ? e.code : "";
+    if (code === "unknown_action" || code === "editHistory_unavailable") {
+      return "시트 Apps Script가 아직 v6이에요. v7 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.";
+    }
+    if (code === "row_mismatch") return "시트에서 이 판매 행이 바뀌었어요. 새로고침 후 다시 시도해 주세요.";
+    if (code === "unauthorized") return "인증값이 맞지 않아요. 다시 확인해 주세요.";
+    return (e && e.message) ? e.message : String(e);
+  }
+  async function saveSalesEdit() {
+    if (!sEditRow || sEditBusy) return;
+    const qty = toEditNum($("sEditQty").value);
+    const channel = String($("sEditChannel").value || "").trim();
+    const memo = String($("sEditNote").value || "").trim();
+    if (!isFinite(qty) || qty <= 0 || Math.floor(qty) !== qty) { setSErr("수량은 1 이상의 정수로 입력해 주세요."); return; }
+    const orig = sEditRow;
+    const lg = orig.log;
+    const changes = {};
+    if (qty !== orig.origQty) changes.qty = qty;
+    if (channel !== orig.origChannel) changes.channel = channel;
+    if (memo !== orig.origMemo) changes.note = memo;
+    if (!Object.keys(changes).length) {
+      closeSalesEdit();
+      showLToast("변경된 내용이 없어요.");
+      return;
+    }
+    setSErr("");
+    setSEditBusy(true, "저장 중…");
+    const payload = {
+      historyRow: orig.historyRow,
+      expect: { date: lg.date, name: lg.name, qty: lg.qty, unit: lg.unit },
+      changes: changes
+    };
+    try {
+      await postSaleEdit(payload);
+      setSEditBusy(false);
+      closeSalesEdit();
+      const bits = [];
+      if (changes.qty !== undefined) bits.push("수량 " + fmt(lg.qty) + "→" + fmt(qty) + "개");
+      if (changes.channel !== undefined) bits.push("채널 " + channel);
+      if (changes.note !== undefined) bits.push("메모 수정");
+      showLToast("✅ 판매 내역을 수정했어요 · " + lg.name + (bits.length ? " (" + bits.join(" · ") + ")" : ""));
+      await window.refreshAfterPurchaseChange();
+    } catch (e) {
+      setSEditBusy(false);
+      setSErr(salesEditErrText(e));
+    }
+  }
+  window.__salesEditApi = { open: openSalesEdit, close: closeSalesEdit, save: saveSalesEdit, stripChannelTags: stripChannelTags, channelFromLog: salesChannelFromLog };
+
+  if ($("sEditBackdrop")) {
+    $("sEditBackdrop").addEventListener("click", e => { if (e.target === $("sEditBackdrop")) closeSalesEdit(); });
+    $("sEditClose").addEventListener("click", closeSalesEdit);
+    $("sEditCancel").addEventListener("click", closeSalesEdit);
+    $("sEditSave").addEventListener("click", saveSalesEdit);
+    ["sEditQty"].forEach(id => {
+      const el = $(id);
+      if (el) { el.addEventListener("input", updateSEditAmt); el.addEventListener("change", updateSEditAmt); }
+    });
+  }
 
   if ($("pEditBackdrop")) {
     $("pEditBackdrop").addEventListener("click", e => { if (e.target === $("pEditBackdrop")) closePurchaseEdit(); });
