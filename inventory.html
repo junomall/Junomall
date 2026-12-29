@@ -761,6 +761,33 @@ button.sheet-link.loading::before {
   cursor: pointer;
 }
 .more-btn:active { transform: scale(.98); }
+/* 재고조회 필터 결과 하단 합계 바 (품목수 · 총 수량 · 총 금액) */
+.list-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 8px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.list-total[hidden] { display: none; }
+.list-total .lt-group { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.list-total .lt-label { font-weight: 700; color: var(--text); }
+.list-total .lt-dot { color: var(--faint); }
+.list-total .lt-cell { color: var(--quiet); font-weight: 600; }
+.list-total .lt-cell b { color: var(--text); font-weight: 700; }
+.list-total .lt-amt b { font-size: 15px; letter-spacing: -0.01em; }
+@media (max-width: 380px) {
+  .list-total { padding: 12px 14px; font-size: 12px; }
+  .list-total .lt-amt b { font-size: 14px; }
+}
 .empty {
   background: var(--card);
   border-radius: 18px;
@@ -1533,6 +1560,18 @@ button.sheet-link.loading::before {
 
   <div class="list" id="list"></div>
   <button class="more-btn" id="moreBtn" type="button" style="display:none">더 보기</button>
+  <div class="list-total" id="listTotal" role="status" aria-live="polite" hidden>
+    <div class="lt-group">
+      <span class="lt-label">합계</span>
+      <span class="lt-dot" aria-hidden="true">·</span>
+      <span class="lt-cell"><b id="ltCount">0</b>품목</span>
+    </div>
+    <div class="lt-group">
+      <span class="lt-cell"><b id="ltQty">0</b>개</span>
+      <span class="lt-dot" aria-hidden="true">·</span>
+      <span class="lt-cell lt-amt"><b id="ltAmt">0</b>원</span>
+    </div>
+  </div>
   </div>
 
   <div id="purchaseView" style="display:none">
@@ -2623,6 +2662,7 @@ function renderList() {
     $("resultMeta").textContent = "검색 대기";
     el.innerHTML = '<div class="empty">품목명·코드를 검색하거나<br>브랜드 · 거래처 · 전체 보기 버튼을 눌러 조회해 보세요.</div>';
     $("moreBtn").style.display = "none";
+    renderListTotal(null);
     return;
   }
 
@@ -2633,6 +2673,7 @@ function renderList() {
   if (!slice.length) {
     el.innerHTML = '<div class="empty">조건에 맞는 품목이 없어요.</div>';
     $("moreBtn").style.display = "none";
+    renderListTotal(rows);
     return;
   }
 
@@ -2715,6 +2756,7 @@ function renderList() {
   } else {
     $("moreBtn").style.display = "none";
   }
+  renderListTotal(rows);
 }
 
 function setFilter(f) {
@@ -2770,21 +2812,54 @@ function renderBrandOptions() {
   if (cur && brandMap[cur]) sel.value = cur; else sel.value = "";
 }
 
+// 재고 합계 계산 — 상단 요약 카드(총 재고금액·품목 수·총 수량)와 재고조회 하단 합계 바가 같은 함수를 쓴다
+function getStockedItems() {
+  return allItems.filter(x => !x.oos);
+}
+function summarizeStock(list) {
+  let count = 0, qty = 0, amt = 0;
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i];
+    if (!x) continue;
+    count++;
+    qty += Number(x.q) || 0;
+    amt += Number(x.t) || 0;
+  }
+  return { count: count, qty: qty, amt: amt };
+}
+
+// 재고조회 목록 맨 아래 합계 바 — 검색어·브랜드·거래처·상태 필터·재고 0개 표시가 걸리면 그 결과 전체(getFiltered)의 품목수·총 수량·총 금액을 보여 준다.
+// 필터가 하나도 없을 때(전체 보기)는 상단 요약 카드와 같은 기준(getStockedItems)으로 합산해 금액이 정확히 일치한다.
+// rows === null 이면 첫 화면(검색 대기)이라 바를 숨긴다.
+function renderListTotal(rows) {
+  const bar = $("listTotal");
+  if (!bar) return null;
+  if (!rows) { bar.hidden = true; return null; }
+  const hasFilter = !!($("searchInput").value.trim() || $("brandSelect").value || $("vendorFilterSelect").value || activeFilter !== "all" || $("oosCheck").checked);
+  const totals = summarizeStock(hasFilter ? rows : getStockedItems());
+  $("ltCount").textContent = fmt(totals.count);
+  $("ltQty").textContent = fmt(totals.qty);
+  $("ltAmt").textContent = fmt(totals.amt);
+  bar.hidden = false;
+  return totals;
+}
+
 // 요약 카드(총 재고금액·품목 수·총 수량·임박·품절) 다시 계산·표시 — 첫 로딩(init)과 실시간 새로고침이 같은 계산을 쓴다
 // (예전에는 refreshInventoryLive 가 없는 renderSummary 를 불러서 실시간 새로고침을 해도 요약 숫자가 그대로 멈춰 있었다)
 function renderSummary() {
   STOCKED_NAMES = buildStockedNames();
-  const stocked = allItems.filter(x => !x.oos);
-  const totalQty = stocked.reduce((s, x) => s + (Number(x.q) || 0), 0);
-  const totalAmt = stocked.reduce((s, x) => s + (Number(x.t) || 0), 0);
+  const stocked = getStockedItems();
+  const totals = summarizeStock(stocked);
+  const totalQty = totals.qty;
+  const totalAmt = totals.amt;
   const soonCnt = allItems.filter(isSoonItem).length;
   const oos30Cnt = allItems.filter(isOos30Item).length;
   $("sumAmt").innerHTML = fmt(totalAmt) + '<span class="unit">원</span>';
-  $("sumItems").textContent = fmt(stocked.length);
+  $("sumItems").textContent = fmt(totals.count);
   $("sumQty").textContent = fmt(totalQty);
   $("sumSoon").textContent = fmt(soonCnt) + "개";
   $("sumOos30").textContent = fmt(oos30Cnt) + "개";
-  return { count: stocked.length, qty: totalQty, amt: totalAmt };
+  return { count: totals.count, qty: totalQty, amt: totalAmt };
 }
 
 // 새로고침 직후 요약 카드가 살짝 번쩍여 바뀐 것을 눈으로 확인할 수 있게
