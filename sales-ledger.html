@@ -1514,6 +1514,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   }
   function round4(v) { return Math.round((Number(v) || 0) * 10000) / 10000; }
   function roundInt(v) { return Math.round(Number(v) || 0); }
+  // 순이익 계산용 정산금액 (쿠팡은 그날 정산율을 곱해 정산예정금액을 추정)
   function baseBasisNum(r, ratioNum) {
     if (r.market === "쿠팡") {
       const raw = r.rawRow || [];
@@ -1521,6 +1522,15 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       return Math.round((pay + ship) * (ratioNum || 0));
     }
     return num(r.settleAmount);
+  }
+  // 마진율 분모용 매출(상품매출) — 모든 마켓의 마진율 = 순이익 ÷ 매출
+  // 쿠팡은 WING 매출금액 기준이 결제액+배송비라 두 열을 그대로 더한다(일자별요약 상품매출과 같은 기준).
+  function baseSalesNum(r) {
+    if (r.market === "쿠팡") {
+      const raw = r.rawRow || [];
+      return num(raw[18]) + num(raw[20]);
+    }
+    return num(r.productSales);
   }
   // 합배송 묶음 키 — 쿠팡은 묶음배송번호(주문번호) 기준, 나머지는 같은 수령인·연락처·배송지(같은 날)면 한 박스(합배송)로 묶는다.
   function lossBundleKey(r) {
@@ -1576,18 +1586,16 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       });
       // 원가 미입력 건이 섞인 묶음은 손익을 비워 둔다 (0원으로 가짜 계산 금지)
       if (hasMissing) { missingBundles++; continue; }
-      let net = 0, basis = 0;
+      let net = 0, basis = 0; // basis = 매출(상품매출) 합 — 마진율 분모
       for (const ri of idxs) {
         const r = rows[ri];
         const b = baseBasisNum(r, ratioNum);
         const shipCost = infos[ri].type === "normal" ? infos[ri].parcel * PARCEL_FEE : (infos[ri].directFee || 0);
-        basis += b;
+        basis += baseSalesNum(r);
         net += b - infos[ri].cost - shipCost;
         // 받은 배송비: 받은 행(isShipCarrier)마다 한 번 (11번가·쿠팡은 정산/결제액에 이미 포함)
         if (r.isShipCarrier && r.market !== "11번가" && r.market !== "쿠팡") {
-          const es = num(r.effectiveShip);
-          basis += es;
-          net += es;
+          net += num(r.effectiveShip);
         }
       }
       totalNet += net;
@@ -1620,6 +1628,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     if (ctx && ctx.fallback) return ctx.fallback;
     return (FIFO_BOOT && Number(FIFO_BOOT.coupangRatio)) || 0.8868;
   }
+  // 날짜별 { net: 총 순이익, basis: 매출 기준액(마진율 분모 = 손익 계산된 묶음들의 상품매출 합) }
   function computeLossByDate(rows, ratioCtx) {
     const byDate = new Map();
     for (const r of (rows || [])) {
@@ -1637,7 +1646,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     }
     return out;
   }
-  // 엑셀 일자 시트의 손익 5열 셀 기록 (상품원가·택배수량·나갈택배비·순이익·마진율)
+  // 엑셀 일자 시트의 손익 5열 셀 기록 (상품원가·택배수량·나갈택배비·순이익·마진율 = 순이익 ÷ 매출)
   function applyLossCellsToSheet(aoa, rows, plan, dataStartRowNum, ctx) {
     const lossColIdx = ctx.lossColIdx;
     const headerRow = ctx.headerRow;
@@ -1653,7 +1662,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     const tExpoFee = isTalkSheet ? colIndex(headerRow, ["노출추가수수료"]) : -1;
     const tRewardFee = isTalkSheet ? colIndex(headerRow, ["추천리워드수수료"]) : -1;
     const tDisc = isTalkSheet ? colIndex(headerRow, ["수수료할인금액"]) : -1;
-    const cShip = ctx.cShip, cJeju = ctx.cJeju, cSettle = ctx.cSettle;
+    const cShip = ctx.cShip, cJeju = ctx.cJeju, cSettle = ctx.cSettle, cSales = ctx.cSales;
     const rowBaseTerm = (r, rn) => {
       if (isCoupangSheet) return `ROUND((${L(cPay)}${rn}+${L(cCpShip)}${rn})*${ratioExpr},0)`;
       if (isTalkSheet) return `(${L(tSales)}${rn}-${L(tBasicFee)}${rn}-${L(tExpoFee)}${rn}-${L(tRewardFee)}${rn}+${L(tDisc)}${rn})`;
@@ -1665,6 +1674,14 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       if (r.market === "네이버") return `+${L(cShip)}${rn}${cJeju !== -1 ? `+${L(cJeju)}${rn}` : ""}`;
       if (r.market === "지마켓" || r.market === "옥션") return `+${L(cShip)}${rn}`;
       return "";
+    };
+    // 마진율 분모 = 매출(상품매출) 열. 쿠팡은 결제액+배송비(=WING 매출금액).
+    const rowSalesTerm = (r, rn) => {
+      if (isCoupangSheet) return `(${L(cPay)}${rn}+${L(cCpShip)}${rn})`;
+      if (cSales !== -1) return `${L(cSales)}${rn}`;
+      // 매출 열이 없는 예외 헤더는 예전처럼 정산금(+받은 배송비)으로 대체
+      const isCarrier = r.isShipCarrier && r.market !== "11번가" && !isCoupangSheet;
+      return `${rowBaseTerm(r, rn)}${isCarrier ? rowShipTerm(r, rn) : ""}`;
     };
     rows.forEach((r, i) => {
       const rn = dataStartRowNum + i;
@@ -1717,7 +1734,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           const isCarrier = rr.isShipCarrier && rr.market !== "11번가" && !isCoupangSheet;
           const extra = isCarrier ? rowShipTerm(rr, rn2) : "";
           numParts.push(`${base}${extra}-${costL}${rn2}-${shipCostL}${rn2}`);
-          denParts.push(`${base}${extra}`);
+          denParts.push(rowSalesTerm(rr, rn2));
         }
         cellRow[lossColIdx.net] = { f: numParts.join("+") };
         cellRow[lossColIdx.rate] = { f: `IFERROR(${netL}${rn}/(${denParts.join("+")}),"")` };
@@ -1857,7 +1874,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       else if (inf.shortage > 0) shortageCnt++;
     }
     const rate = basis > 0 ? (net / basis * 100).toFixed(1) : "0.0";
-    let html = `예상 순이익 <b>${fmt(net)}원</b> · 평균 마진율 <b>${rate}%</b> <span class="bundle-tag">(합배송 묶음 기준 · FIFO + 직송단가)</span>`;
+    let html = `예상 순이익 <b>${fmt(net)}원</b> · 평균 마진율 <b>${rate}%</b> <span class="bundle-tag">(합배송 묶음 기준 · 매출 기준 · FIFO + 직송단가)</span>`;
     let dsText = "", dsWarn = false;
     if (directLoading) {
       dsText = "직송단가표 불러오는 중…";
