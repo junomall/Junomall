@@ -6401,11 +6401,17 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const meta = metaBits.join(" · ");
     let nums = "";
     if (isInc && res) {
-      const before = r.before != null ? cjFmt(r.before) : "?";
-      const after = r.after != null ? cjFmt(r.after) : "?";
-      nums = "<div><b>" + cjFmt(res.deducted) + "</b>개 차감</div>" +
-        "<div>현재고 " + before + " → <b>" + after + "</b></div>" +
-        "<div>" + cjFmt(res.cost) + "원" + (Number(res.avgUnit || 0) > 0 ? " (평균 " + cjFmt(res.avgUnit) + "원)" : "") + "</div>";
+      if (Number(res.deducted || 0) <= 0) {
+        nums = "<div><b>0</b>개 차감</div>" +
+          "<div>부족 " + cjFmt(res.shortage) + "개</div>" +
+          "<div>차감 가능 재고 없음</div>";
+      } else {
+        const before = r.before != null ? cjFmt(r.before) : "?";
+        const after = r.after != null ? cjFmt(r.after) : "?";
+        nums = "<div><b>" + cjFmt(res.deducted) + "</b>개 차감</div>" +
+          "<div>현재고 " + before + " → <b>" + after + "</b></div>" +
+          "<div>" + cjFmt(res.cost) + "원" + (Number(res.avgUnit || 0) > 0 ? " (평균 " + cjFmt(res.avgUnit) + "원)" : "") + "</div>";
+      }
     } else {
       let curTxt = "";
       if (r.stockQty != null) curTxt = " · 현재고 " + cjFmt(r.stockQty) + "개";
