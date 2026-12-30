@@ -3124,7 +3124,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         },
         {
           "match": "블랙(국산) 와이드 마우스 0.5L 전용",
-          "replace": "블랙(국산)"
+          "replace": "0.5L 블랙(국산)"
         },
         {
           "match": "모라나이프 컴패니언 - 블랙",
@@ -3937,14 +3937,31 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   function cleanOption(productName, optionInfo, marketKey = "naver") {
     if (!optionInfo) return "";
-    const rawOpt = str(optionInfo).replace(/\s+/g, " ").trim();
+    let rawOpt = str(optionInfo).replace(/\s+/g, " ").trim();
+    // 쿠팡: "와이드 마우스 0.5L 전용" 같은 호환 표기는 용량(0.5L·1L·1.5L)을 함께 담고 있는데,
+    // 치환 규칙이 이 표기를 지우면 상품명에 용량이 없을 때(예: 날진 보온케이스) 용량까지 사라진다.
+    // 표기는 먼저 떼어 내되 용량은 따로 챙겨 두고, 결과에 용량이 없으면 맨 앞에 살린다.
+    let coupangCap = "";
+    if (marketKey === "coupang") {
+      const capMatch = rawOpt.match(/와이드\s*마우스\s*(\d+(?:\.\d+)?)\s*(?:L|리터)\s*전용/i);
+      if (capMatch) {
+        coupangCap = `${capMatch[1]}L`;
+        rawOpt = rawOpt.replace(capMatch[0], " ").replace(/\s+/g, " ").trim();
+      }
+    }
     const rules = getActiveRules("option", marketKey);
+    const normProd = str(productName).replace(/\s+/g, "").toLowerCase();
+    const withCoupangCap = (s) => {
+      if (!coupangCap) return s;
+      const capNorm = coupangCap.toLowerCase();
+      if (normProd.includes(capNorm) || str(s).replace(/\s+/g, "").toLowerCase().includes(capNorm)) return s;
+      return s ? `${coupangCap} ${s}` : coupangCap;
+    };
     // Exact full-option match in dictionary always wins over built-in rules
     for (const rule of rules) {
       const m = str(rule.match).replace(/\s+/g, " ").trim();
-      if (m && rawOpt === m) return str(rule.replace);
+      if (m && rawOpt === m) return withCoupangCap(str(rule.replace));
     }
-    const normProd = str(productName).replace(/\s+/g, "").toLowerCase();
     // 11번가 often uses "M,색상:그레이-1개" or "1.5L-2개 (+3300원)" (comma sep + inline price + trailing "-N개")
     const optForSplit = (marketKey === "st11" || marketKey === "esm")
       ? rawOpt
@@ -4007,7 +4024,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (normVal.length > 1 && normProd.includes(normVal)) continue;
       kept.push(val);
     }
-    return kept.join(" ");
+    return withCoupangCap(kept.join(" "));
   }
 
   function normalizeProductName(name, marketKey = "naver") {
@@ -4221,6 +4238,20 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return out;
   }
 
+  // 추가상품 옵션의 콜론 앞부분이 "실제 상품명"인지 판별
+  // 예) 상품명 "올리브그린", 옵션 "윌도 식기세트 (반합 L 패킹 가능): 올리브그린" → 앞부분이 실제 상품명
+  // 반면 "랜턴용 파라핀오일: 파라핀오일 0.9L", "지포 정품 소모품: 돌"처럼 앞부분이 설명·분류면 실제 상품명이 아니다.
+  // 상품명 칸에 색상·사이즈 같은 단독 옵션값만 들어온 추가상품 행에서만 조합한다(일반 상품은 건드리지 않음).
+  function isAddonKeyProductName(rawKey, cleanVal) {
+    const key = str(rawKey).replace(/\s+/g, " ").trim();
+    const val = str(cleanVal).trim();
+    if (!key || !val) return false;
+    if (/\s/.test(val) || !isOptionValueWord(val)) return false;
+    const baseKey = key.replace(/\s*\([^()]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+    if (!baseKey) return false;
+    return KNOWN_BRANDS.some(b => baseKey === b || baseKey.startsWith(b + " "));
+  }
+
   function formatAddonItems(addonItems, marketKey = "naver") {
     // Group add-ons by base name (for "추가구매 라이너 띠너 S: 그레이" -> base "라이너 띠너", size "S", val "그레이")
     const grouped = new Map();
@@ -4230,7 +4261,13 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (!info.hasAddonPrefix || !info.cleanKey) {
         // Standalone named add-on like "수납 주머니: 4.5리터 냄비 수납 주머니"
         // or "추가구매상품: 오일 (대) 355ml" (prefix stripped leaving empty key)
-        const label = normalizeProductName(info.cleanVal || it.productName, marketKey);
+        let label;
+        if (isAddonKeyProductName(info.cleanKey, info.cleanVal)) {
+          const baseKey = str(info.cleanKey).replace(/\s*\([^()]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+          label = `${normalizeProductName(baseKey, marketKey)} ${normalizeProductName(info.cleanVal, marketKey)}`.replace(/\s+/g, " ").trim();
+        } else {
+          label = normalizeProductName(info.cleanVal || it.productName, marketKey);
+        }
         const key = `__plain__:${label}`;
         if (!grouped.has(key)) grouped.set(key, { plain: true, label, qty: 0 });
         grouped.get(key).qty += q;
