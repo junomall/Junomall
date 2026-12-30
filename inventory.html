@@ -2056,7 +2056,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
       </div>
     </div>
     <div class="p-edit-actions">
-      <button class="p-btn danger" type="button" id="pEditDelete">삭제</button>
+      <button class="p-btn danger" type="button" id="pEditDelete">🗑️ 삭제</button>
       <button class="p-btn" type="button" id="pEditCancel">취소</button>
       <button class="p-btn primary" type="button" id="pEditSave">저장</button>
     </div>
@@ -2091,7 +2091,15 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
     <div class="p-edit-info" id="sEditHint">사업체 태그([주노몰]/[우리가게]/[로켓그로스])는 채널에 맞춰 자동으로 붙어요. 수량을 바꾸면 선입선출(FIFO)로 로트가 자동 조정돼요(늘리면 오래된 로트부터 차감, 줄이면 최근 차감분 복원).</div>
     <div class="p-edit-amt" id="sEditAmt"></div>
     <div class="p-edit-err" id="sEditErr"></div>
+    <div class="p-edit-confirm" id="sEditConfirm">
+      <span id="sEditConfirmText">정말 삭제할까요? 이 작업은 되돌릴 수 없어요.</span>
+      <div class="p-edit-confirm-btns">
+        <button class="p-btn" type="button" id="sEditConfirmNo">취소</button>
+        <button class="p-btn danger" type="button" id="sEditConfirmYes">삭제 확인</button>
+      </div>
+    </div>
     <div class="p-edit-actions">
+      <button class="p-btn danger" type="button" id="sEditDelete">🗑️ 삭제</button>
       <button class="p-btn" type="button" id="sEditCancel">취소</button>
       <button class="p-btn primary" type="button" id="sEditSave">저장</button>
     </div>
@@ -7690,7 +7698,7 @@ if (location.protocol !== "file:") {
   }
   function setSEditBusy(busy, label) {
     sEditBusy = !!busy;
-    ["sEditSave", "sEditCancel", "sEditClose"].forEach(id => { const el = $(id); if (el) el.disabled = !!busy; });
+    ["sEditSave", "sEditDelete", "sEditCancel", "sEditClose", "sEditConfirmYes", "sEditConfirmNo"].forEach(id => { const el = $(id); if (el) el.disabled = !!busy; });
     const save = $("sEditSave");
     if (save) save.textContent = busy ? (label || "저장 중…") : "저장";
   }
@@ -7710,6 +7718,7 @@ if (location.protocol !== "file:") {
     $("sEditQty").value = log.qty;
     $("sEditNote").value = memo;
     setSErr("");
+    sEditSetConfirm(false);
     setSEditBusy(false);
     const ver = String(window.__invHistoryVersion || "");
     if (!isAppsVerAtLeast(ver, 7)) {
@@ -7729,19 +7738,29 @@ if (location.protocol !== "file:") {
     sEditRow = null;
     setSErr("");
     setSWarn("");
+    sEditSetConfirm(false);
   }
-  async function postSaleEdit(body) {
+  function sEditSetConfirm(show) {
+    const cf = $("sEditConfirm");
+    if (cf) cf.classList.toggle("show", !!show);
+  }
+  function salesDeleteVerText() {
+    const ver = String(window.__invHistoryVersion || "");
+    return (ver ? ("시트 Apps Script가 아직 " + ver + "예요. ") : "시트 Apps Script 버전을 확인하지 못했어요. ")
+      + "v11 코드를 붙여넣고 새 버전으로 배포한 뒤 삭제할 수 있어요.";
+  }
+  async function postSaleChange(action, body) {
     let resp;
     const pc = window.__PURCHASE_ACTION_URL;
     if (typeof pc === "string" && pc) {
-      // PC용 HTML: Apps Script v7로 직접 POST (text/plain)
+      // PC용 HTML: Apps Script로 직접 POST (text/plain) — action editHistory | deleteHistory
       resp = await fetch(pc, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(Object.assign({ token: (window.JM_AUTH ? window.JM_AUTH.get() : ""), action: "editHistory" }, body))
+        body: JSON.stringify(Object.assign({ token: (window.JM_AUTH ? window.JM_AUTH.get() : ""), action: action }, body))
       });
     } else {
-      resp = await fetch("api/sale/edit", {
+      resp = await fetch(action === "deleteHistory" ? "api/sale/delete" : "api/sale/edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
@@ -7758,9 +7777,13 @@ if (location.protocol !== "file:") {
     }
     return d;
   }
-  function salesEditErrText(e) {
+  async function postSaleEdit(body) {
+    return postSaleChange("editHistory", body);
+  }
+  function salesEditErrText(e, action) {
     const code = e && e.code ? e.code : "";
     if (code === "unknown_action" || code === "editHistory_unavailable") {
+      if (action === "deleteHistory") return salesDeleteVerText();
       return "시트 Apps Script가 아직 v6이에요. v7 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.";
     }
     if (code === "row_mismatch") return "시트에서 이 판매 행이 바뀌었어요. 새로고침 후 다시 시도해 주세요.";
@@ -7806,13 +7829,49 @@ if (location.protocol !== "file:") {
       setSErr(salesEditErrText(e));
     }
   }
-  window.__salesEditApi = { open: openSalesEdit, close: closeSalesEdit, save: saveSalesEdit, stripChannelTags: stripChannelTags, channelFromLog: salesChannelFromLog, isAppsVerAtLeast: isAppsVerAtLeast };
+  function askDeleteSale() {
+    if (!sEditRow || sEditBusy) return;
+    if (!isAppsVerAtLeast(String(window.__invHistoryVersion || ""), 11)) {
+      sEditSetConfirm(false);
+      setSErr(salesDeleteVerText());
+      return;
+    }
+    const lg = sEditRow.log;
+    setSErr("");
+    $("sEditConfirmText").textContent = "'" + lg.name + "' 판매(출고) " + fmt(lg.qty) + "개(" + fmt(lg.unit) + "원×" + fmt(lg.qty) + " · FIFO 원가 " + fmt(lg.amt) + "원)를 삭제할까요? 차감된 입고로트가 복원되고 입출고내역에서도 지워지며 되돌릴 수 없어요.";
+    sEditSetConfirm(true);
+  }
+  async function doDeleteSale() {
+    if (!sEditRow || sEditBusy) return;
+    const orig = sEditRow;
+    const lg = orig.log;
+    setSErr("");
+    sEditSetConfirm(false);
+    setSEditBusy(true, "삭제 중…");
+    try {
+      await postSaleChange("deleteHistory", {
+        historyRow: orig.historyRow,
+        expect: { date: lg.date, name: lg.name, qty: lg.qty, unit: lg.unit }
+      });
+      setSEditBusy(false);
+      closeSalesEdit();
+      showLToast("🗑️ 판매 내역을 삭제했어요 · " + lg.name + " " + fmt(lg.qty) + "개 (재고 +" + fmt(lg.qty) + " 복원)");
+      await window.refreshAfterPurchaseChange();
+    } catch (e) {
+      setSEditBusy(false);
+      setSErr(salesEditErrText(e, "deleteHistory"));
+    }
+  }
+  window.__salesEditApi = { open: openSalesEdit, close: closeSalesEdit, save: saveSalesEdit, askDelete: askDeleteSale, confirmDelete: doDeleteSale, stripChannelTags: stripChannelTags, channelFromLog: salesChannelFromLog, isAppsVerAtLeast: isAppsVerAtLeast };
 
   if ($("sEditBackdrop")) {
     $("sEditBackdrop").addEventListener("click", e => { if (e.target === $("sEditBackdrop")) closeSalesEdit(); });
     $("sEditClose").addEventListener("click", closeSalesEdit);
     $("sEditCancel").addEventListener("click", closeSalesEdit);
     $("sEditSave").addEventListener("click", saveSalesEdit);
+    if ($("sEditDelete")) $("sEditDelete").addEventListener("click", askDeleteSale);
+    if ($("sEditConfirmYes")) $("sEditConfirmYes").addEventListener("click", doDeleteSale);
+    if ($("sEditConfirmNo")) $("sEditConfirmNo").addEventListener("click", () => sEditSetConfirm(false));
     ["sEditQty"].forEach(id => {
       const el = $(id);
       if (el) { el.addEventListener("input", updateSEditAmt); el.addEventListener("change", updateSEditAmt); }
