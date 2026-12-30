@@ -5159,8 +5159,51 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return { groups, totalQty, skuCount: totals.size };
   }
 
+  // 출고 집계표 수량 뒤에 붙일 " (재고N)" — 출고 수량을 뺀 남은 재고가 0·1·2개일 때만.
+  // 재고 데이터(현재고·통합사전)가 아직 안 불려 왔거나, 미매칭·확인필요·직송 등 재고를 확정할 수 없는 품목은 아무것도 안 붙임.
+  // 재고가 모자라 남은 재고가 0 밑으로 내려가는 품목도 " (재고0)"으로 표시.
+  function cjPickingStockNotes(groups) {
+    const notes = new Map();
+    try {
+      if (typeof deductUI === "undefined" || !deductUI) return notes;
+      const stockItems = deductUI.stockItems || [];
+      const matchRows = deductUI.matchRows || [];
+      if (!stockItems.length || !matchRows.length) return notes;
+      const rows = cjResolveRows(groups || [], matchRows, stockItems, deductUI.overrides || cjReadOverrides());
+      const byPick = new Map();
+      for (const r of rows) {
+        if (!r || !r.pickName) continue;
+        const k = cjNormName(r.pickName);
+        if (!byPick.has(k)) byPick.set(k, []);
+        byPick.get(k).push(r);
+      }
+      // 같은 재고 품목(코드)을 여러 줄·세트에서 함께 출고하면 차감 수량을 합산해 남은 재고를 계산
+      const shipByCode = new Map();
+      for (const r of rows) {
+        if (!r || r.kind !== "conf" || !r.code || r.stockQty == null) continue;
+        const q = Number(r.qty || 0);
+        if (!isFinite(q) || q <= 0) continue;
+        shipByCode.set(r.code, (shipByCode.get(r.code) || 0) + q);
+      }
+      for (const [k, list] of byPick.entries()) {
+        if (!list.length) continue;
+        // 구성품 전체가 재고와 확정 매칭돼야 재고를 표시한다 (세트 포함)
+        if (list.some(r => r.kind !== "conf" || r.stockQty == null || !isFinite(Number(r.stockQty)))) continue;
+        let remain = Infinity;
+        for (const r of list) {
+          const ship = r.code ? (shipByCode.get(r.code) || Number(r.qty || 0)) : Number(r.qty || 0);
+          const left = Math.max(0, Number(r.stockQty) - ship);
+          if (left < remain) remain = left;
+        }
+        if (remain <= 2) notes.set(k, " (재고" + Math.round(remain) + ")");
+      }
+    } catch (e) {}
+    return notes;
+  }
+
   function buildPickingText(groups) {
     const blocks = [];
+    const stockNotes = cjPickingStockNotes(groups);
     for (const g of groups) {
       // Group items within the brand by shared leading prefix (e.g. "인진지 라이너 띠너 S", "엔릿 컴팩타올 삼각")
       const lineGroups = new Map();
@@ -5190,14 +5233,14 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
           val = "";
         }
         if (!lineGroups.has(key)) lineGroups.set(key, []);
-        lineGroups.get(key).push({ val, qty: it.qty });
+        lineGroups.get(key).push({ val, qty: it.qty, note: stockNotes.get(cjNormName(it.name)) || "" });
       }
       const lines = [];
       for (const [key, list] of lineGroups.entries()) {
         if (list.length === 1 && !list[0].val) {
-          lines.push(`${key} : ${list[0].qty}`);
+          lines.push(`${key} : ${list[0].qty}${list[0].note || ""}`);
         } else {
-          const parts = list.map(x => x.val ? `${x.val} : ${x.qty}` : `${x.qty}`);
+          const parts = list.map(x => x.val ? `${x.val} : ${x.qty}${x.note || ""}` : `${x.qty}${x.note || ""}`);
           lines.push(`${key} ${parts.join(", ")}`);
         }
       }
@@ -6145,6 +6188,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       for (const it of (e.items || [])) combined.push(it);
     }
     const { groups, totalQty, skuCount } = buildPickingSummary(combined);
+    const stockNotes = cjPickingStockNotes(groups);
     ta.value = buildPickingText(groups);
     if (listEl) {
       listEl.innerHTML = "";
@@ -6158,7 +6202,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         for (const it of g.items) {
           const row = document.createElement("div");
           row.className = "picking-item";
-          row.innerHTML = `<span class="name">${escapeHtml(it.name)}</span><span class="qty">${it.qty}</span>`;
+          row.innerHTML = `<span class="name">${escapeHtml(it.name)}</span><span class="qty">${it.qty}${stockNotes.get(cjNormName(it.name)) || ""}</span>`;
           gbox.appendChild(row);
         }
         listEl.appendChild(gbox);
@@ -6181,10 +6225,12 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       for (const it of (e.items || [])) combined.push(it);
     }
     const { groups, totalQty } = buildPickingSummary(combined);
+    const stockNotes = cjPickingStockNotes(groups);
     const aoa = [["브랜드", "품목명", "합산 수량"]];
     for (const g of groups) {
       g.items.forEach((it, idx) => {
-        aoa.push([idx === 0 ? g.brand : "", it.name, it.qty]);
+        const note = stockNotes.get(cjNormName(it.name)) || "";
+        aoa.push([idx === 0 ? g.brand : "", it.name, note ? `${it.qty}${note}` : it.qty]);
       });
       aoa.push([`${g.brand} 소계`, "", g.subtotal]);
     }
@@ -7021,6 +7067,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       deductUI.groups = groups;
       deductUI.matchRows = data.match || [];
       deductUI.overrides = cjReadOverrides();
+      try { syncMergedHistoryView(); } catch (e) {} // 재고가 로드되면 출고 집계표의 남은재고 표시도 바로 갱신
       const rows = cjResolveRows(groups, data.match, data.items, deductUI.overrides);
       if (!rows.length) throw new Error("차감할 품목이 없어요. 먼저 주문 엑셀을 올려 변환해 주세요.");
       deductUI.rows = rows;
@@ -7701,6 +7748,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (linkModal) linkModal.hidden = true;
     deductUI.overrides = cjReadOverrides();
     cjRebuildRowsWithOverrides();
+    try { syncMergedHistoryView(); } catch (e) {} // 연결이 바뀌면 출고 집계표의 남은재고 표시도 바로 갱신
     deductUI.armed = false;
     deductUI.linkNotice = "🔗 '" + linkUI.pickName + "' → " + comps.map(c => c.targetName + (c.mult > 1 ? " ×" + c.mult : "")).join(" + ") + " 연결 · " + msg;
     cjRenderDeductModal();
@@ -7714,6 +7762,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const prev = cjRemoveOverride(row.pickName);
     deductUI.overrides = cjReadOverrides();
     cjRebuildRowsWithOverrides();
+    try { syncMergedHistoryView(); } catch (e) {} // 연결 해제도 출고 집계표의 남은재고 표시에 바로 반영
     deductUI.armed = false;
     deductUI.linkNotice = (prev && prev.sheet === "saved")
       ? "연결 해제됨 — 이 브라우저 저장은 지웠어요. 통합사전 시트에 저장된 행은 시트에서 직접 지워 주세요."
