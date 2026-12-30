@@ -1566,6 +1566,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
 .si-ret-confirm .si-confirm-btns .p-btn.primary { background: var(--green); color: var(--card); }
 .si-ret-preview { margin: 6px 0 2px; padding: 8px 10px; border-radius: 9px; background: var(--card); color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.5; }
 .ret-badge { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 6px; background: var(--green-bg); color: var(--green); font-size: 10px; font-weight: 800; line-height: 1.2; vertical-align: middle; white-space: nowrap; }
+/* ===== v10: 실사 재고조정 시트 ===== */
+.adj-search-wrap { position: relative; }
+.adj-confirm-box { background: var(--fill); color: var(--text); }
+.adj-confirm-box .p-edit-confirm-btns .p-btn { background: var(--card); color: var(--text); min-height: 44px; }
+.adj-confirm-box .p-edit-confirm-btns .p-btn.primary { background: var(--key); color: var(--on-key); }
 </style>
 </head>
 <body>
@@ -1576,6 +1581,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
       <div class="updated" id="updatedText">기준일 불러오는 중…</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+      <button class="sheet-link" id="adjOpenBtn" type="button" style="cursor:pointer;font-family:inherit;background:var(--surface);">⚖️ 재고조정</button>
       <button class="sheet-link" type="button" id="refreshBtn" style="border:0;cursor:pointer">실시간 새로고침</button>
       <a class="sheet-link" id="sheetLink" target="_blank" href="https://docs.google.com/spreadsheets/d/1QrbUWpXWeAEYqSFl-RocM-r68UbvJKQt8FtzrwoTVbQ/edit">구글 시트 열기</a>
     </div>
@@ -2088,6 +2094,57 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
     <div class="p-edit-actions">
       <button class="p-btn" type="button" id="sEditCancel">취소</button>
       <button class="p-btn primary" type="button" id="sEditSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="backdrop" id="adjBackdrop">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="adjTitle" id="adjSheet">
+    <div class="sheet-head">
+      <h2 class="sheet-title" id="adjTitle">⚖️ 실사 재고조정</h2>
+      <button class="close-btn" id="adjClose" type="button" aria-label="닫기">×</button>
+    </div>
+    <div class="p-edit-info" id="adjInfo">장부(입고로트 남은수량)와 실제 재고를 맞춰요. 구매현황 · 판매현황 숫자에는 섞이지 않고, 입출고내역에 <b>조정 · 실사조정</b>으로만 기록돼요.</div>
+    <div class="p-edit-warn" id="adjWarn"></div>
+    <div class="p-edit-field adj-search-wrap">
+      <label for="adjSearch">품목 검색 (품목명 · 코드 · 브랜드)</label>
+      <input class="p-input" id="adjSearch" type="search" placeholder="예: 위너웰 / 910386-25" autocomplete="off" enterkeyhint="done">
+      <div class="si-ac" id="adjAc" role="listbox" aria-label="재고조정 품목 검색 결과"></div>
+    </div>
+    <div class="p-edit-item" id="adjItem">위에서 조정할 품목을 검색해 선택하세요.</div>
+    <div class="p-edit-info" id="adjMeta"></div>
+    <div class="p-edit-grid">
+      <label class="p-edit-field">실재고 (실제 남은 수량)
+        <input class="p-input" id="adjTarget" type="number" inputmode="numeric" min="0" step="1" placeholder="예: 3">
+      </label>
+      <label class="p-edit-field" id="adjUnitWrap">단가 (원 · 증가분 입고단가)
+        <input class="p-input" id="adjUnit" type="number" inputmode="numeric" min="0" step="1" placeholder="증가 시 마지막 입고단가">
+      </label>
+    </div>
+    <div class="p-edit-amt" id="adjDiff">품목을 선택하고 실재고를 입력하면 차이가 자동으로 계산돼요.</div>
+    <div class="p-edit-grid">
+      <label class="p-edit-field">사유
+        <input class="p-input" id="adjReason" type="text" value="실사조정" autocomplete="off">
+      </label>
+      <label class="p-edit-field">일자
+        <input class="p-input" id="adjDate" type="date">
+      </label>
+    </div>
+    <label class="p-edit-field">메모 (선택)
+      <input class="p-input" id="adjMemo" type="text" placeholder="예: 연말 실사 · 매장 3개 확인" autocomplete="off">
+    </label>
+    <div class="p-edit-info" id="adjHint">증가(+)하면 입고로트에 조정 로트를 추가하고(단가 기본값 = 마지막 입고단가), 감소(−)하면 선입선출(FIFO)로 오래된 로트부터 차감해요. 현재고 수식이 깨져 있으면 새 E(마지막 입고단가) 수식까지 함께 복원돼요.</div>
+    <div class="p-edit-err" id="adjErr"></div>
+    <div class="p-edit-confirm adj-confirm-box" id="adjConfirm">
+      <div id="adjConfirmText"></div>
+      <div class="p-edit-confirm-btns">
+        <button class="p-btn" type="button" id="adjConfirmNo">취소</button>
+        <button class="p-btn primary" type="button" id="adjConfirmYes">조정 실행</button>
+      </div>
+    </div>
+    <div class="p-edit-actions">
+      <button class="p-btn" type="button" id="adjCancel">취소</button>
+      <button class="p-btn primary" type="button" id="adjSubmit">조정 저장</button>
     </div>
   </div>
 </div>
@@ -7759,6 +7816,336 @@ if (location.protocol !== "file:") {
     ["sEditQty"].forEach(id => {
       const el = $(id);
       if (el) { el.addEventListener("input", updateSEditAmt); el.addEventListener("change", updateSEditAmt); }
+    });
+  }
+
+  // ===== v10: 실사 재고조정 시트 (POST action=adjust) =====
+  let adjPick = null;
+  let adjAcItems = [];
+  let adjBusy = false;
+
+  function adjVerWarnText(ver) {
+    const v = String(ver == null ? "" : ver).trim();
+    return v
+      ? ("아직 시트 스크립트가 " + v + "예요. v10 코드를 붙여넣고 새 버전으로 배포하면 바로 쓸 수 있어요.")
+      : "시트 스크립트 버전을 확인하지 못했어요. v10 코드를 붙여넣고 새 버전으로 배포하면 바로 쓸 수 있어요.";
+  }
+  function setAdjErr(msg) {
+    const el = $("adjErr");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("show", !!msg);
+  }
+  function setAdjWarn(msg) {
+    const el = $("adjWarn");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("show", !!msg);
+  }
+  function setAdjBusy(busy, label) {
+    adjBusy = !!busy;
+    ["adjSubmit", "adjCancel", "adjClose", "adjConfirmNo", "adjConfirmYes"].forEach(id => {
+      const el = $(id);
+      if (el) el.disabled = !!busy;
+    });
+    const b = $("adjSubmit");
+    if (b) b.textContent = busy ? (label || "조정 중…") : "조정 저장";
+  }
+  function adjParseQty(v) {
+    const s = String(v == null ? "" : v).trim().replace(/,/g, "");
+    if (!/^\d+$/.test(s)) return NaN;
+    const n = Number(s);
+    return isFinite(n) ? n : NaN;
+  }
+  function adjDefaultUnitOf(it) {
+    if (typeof retAutoUnitOf === "function") return retAutoUnitOf(it).unit;
+    const avg = Math.max(0, Math.round(Number(it && it.a) || 0));
+    const lots = (it && Array.isArray(it.l)) ? it.l : [];
+    for (let i = lots.length - 1; i >= 0; i--) {
+      const u = Math.round(Number(lots[i] && lots[i][1]) || 0);
+      if (u > 0) return u;
+    }
+    return avg;
+  }
+  function adjSearchItems(q) {
+    const key = String(q == null ? "" : q).trim().toLowerCase();
+    const list = Array.isArray(allItems) ? allItems : [];
+    if (!key) return [];
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 20; i++) {
+      const it = list[i];
+      if (!it) continue;
+      const hay = (String(it.n || "") + " " + String(it.c || "") + " " + String(it.b || "")).toLowerCase();
+      if (hay.indexOf(key) >= 0) out.push(it);
+    }
+    out.sort((a, b) => {
+      const ac = String(a.c || "").toLowerCase() === key ? 0 : 1;
+      const bc = String(b.c || "").toLowerCase() === key ? 0 : 1;
+      return ac - bc;
+    });
+    return out;
+  }
+  function hideAdjAc() {
+    const box = $("adjAc");
+    if (box) box.classList.remove("open");
+  }
+  function renderAdjAc() {
+    const box = $("adjAc");
+    if (!box) return;
+    const q = $("adjSearch") ? $("adjSearch").value : "";
+    const key = String(q || "").trim();
+    if (!key) {
+      adjAcItems = [];
+      box.innerHTML = "";
+      box.classList.remove("open");
+      return;
+    }
+    adjAcItems = adjSearchItems(key);
+    if (!adjAcItems.length) {
+      box.innerHTML = '<div class="si-ac-empty">검색 결과가 없어요. 품목명이나 코드를 확인해 주세요.</div>';
+      box.classList.add("open");
+      return;
+    }
+    box.innerHTML = adjAcItems.map((it, i) => {
+      const qty = Number(it.q || 0);
+      const unit = Math.round(Number(it.a) || 0);
+      return '<button type="button" class="si-ac-item adj-ac-item" data-idx="' + i + '">' +
+        '<span class="si-ac-name">' + escapeHtml(String(it.n || "")) + '</span>' +
+        '<span class="si-ac-meta">' + escapeHtml(String(it.c || "코드 없음")) +
+          ' · 현재고 ' + fmt(qty) + '개 · 단가 ' + fmt(unit) + '원' +
+          (it.b ? ' · ' + escapeHtml(String(it.b)) : '') + '</span>' +
+      '</button>';
+    }).join("");
+    box.classList.add("open");
+  }
+  function updateAdjDiff() {
+    const txt = $("adjDiff");
+    const wrap = $("adjUnitWrap");
+    if (!txt) return;
+    if (!adjPick) {
+      txt.textContent = "품목을 선택하고 실재고를 입력하면 차이가 자동으로 계산돼요.";
+      if (wrap) wrap.style.display = "none";
+      return;
+    }
+    const stock = Number(adjPick.q || 0);
+    const raw = $("adjTarget") ? String($("adjTarget").value || "").trim() : "";
+    if (raw === "") {
+      txt.textContent = "현재 장부 " + fmt(stock) + "개 · 실재고를 입력하면 차이(±N개)가 계산돼요.";
+      if (wrap) wrap.style.display = "none";
+      return;
+    }
+    const t = adjParseQty(raw);
+    if (!isFinite(t)) {
+      txt.textContent = "실재고는 0 이상의 정수로 입력해 주세요.";
+      if (wrap) wrap.style.display = "none";
+      return;
+    }
+    const diff = t - stock;
+    if (diff > 0) {
+      const unit = Math.max(0, Math.round(Number($("adjUnit") ? $("adjUnit").value : 0) || 0));
+      txt.textContent = "차이 +" + fmt(diff) + "개 (증가) · 장부 " + fmt(stock) + "개 → 실재고 " + fmt(t) + "개 · " + fmt(unit) + "원으로 조정 로트 추가 (+" + fmt(diff * unit) + "원)";
+      if (wrap) wrap.style.display = "";
+    } else if (diff < 0) {
+      txt.textContent = "차이 −" + fmt(-diff) + "개 (감소) · 장부 " + fmt(stock) + "개 → 실재고 " + fmt(t) + "개 · 선입선출(FIFO)로 오래된 로트부터 차감";
+      if (wrap) wrap.style.display = "none";
+    } else {
+      txt.textContent = "차이 0개 · 장부와 실재고가 같아 변경이 없어요.";
+      if (wrap) wrap.style.display = "none";
+    }
+  }
+  function pickAdjItem(it) {
+    if (!it) return;
+    adjPick = it;
+    $("adjSearch").value = String(it.n || "");
+    hideAdjAc();
+    $("adjItem").textContent = String(it.n || "") + (it.c ? "  ·  " + it.c : "  ·  코드 없음");
+    $("adjMeta").textContent = "브랜드 " + String(it.b || "-") + " · 현재고(장부) " + fmt(Number(it.q || 0)) + "개 · 평균/단가 " + fmt(Number(it.a || 0)) + "원 · 로트 " + (Array.isArray(it.l) ? it.l.length : 0) + "개";
+    if ($("adjUnit")) $("adjUnit").value = String(adjDefaultUnitOf(it));
+    if ($("adjTarget")) $("adjTarget").value = "";
+    setAdjErr("");
+    const cf = $("adjConfirm"); if (cf) cf.classList.remove("show");
+    updateAdjDiff();
+  }
+  function openAdjust() {
+    adjPick = null;
+    adjBusy = false;
+    if ($("adjSearch")) $("adjSearch").value = "";
+    if ($("adjAc")) { $("adjAc").innerHTML = ""; $("adjAc").classList.remove("open"); }
+    if ($("adjItem")) $("adjItem").textContent = "위에서 조정할 품목을 검색해 선택하세요.";
+    if ($("adjMeta")) $("adjMeta").textContent = "";
+    if ($("adjTarget")) $("adjTarget").value = "";
+    if ($("adjUnit")) $("adjUnit").value = "";
+    if ($("adjReason")) $("adjReason").value = "실사조정";
+    if ($("adjDate")) $("adjDate").value = invToday();
+    if ($("adjMemo")) $("adjMemo").value = "";
+    const cf = $("adjConfirm"); if (cf) cf.classList.remove("show");
+    setAdjErr("");
+    setAdjBusy(false);
+    const okVer = isAppsVerAtLeast(String(window.__invHistoryVersion || ""), 10);
+    setAdjWarn(okVer ? "" : adjVerWarnText(window.__invHistoryVersion || ""));
+    updateAdjDiff();
+    const bd = $("adjBackdrop");
+    if (bd) bd.classList.add("open");
+  }
+  function closeAdjust() {
+    if (adjBusy) return;
+    const bd = $("adjBackdrop");
+    if (bd) bd.classList.remove("open");
+    hideAdjAc();
+    const cf = $("adjConfirm"); if (cf) cf.classList.remove("show");
+    setAdjErr("");
+  }
+  async function postAdjust(body) {
+    let resp;
+    const pc = window.__PURCHASE_ACTION_URL;
+    if (typeof pc === "string" && pc) {
+      // PC용 HTML / GitHub Pages: Apps Script v10 로 직접 POST (text/plain)
+      resp = await fetch(pc, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({ token: (window.JM_AUTH ? window.JM_AUTH.get() : ""), action: "adjust" }, body))
+      });
+    } else {
+      resp = await fetch("api/adjust", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }
+    let d = null;
+    try { d = await resp.json(); } catch (e) {}
+    if (!resp.ok || !d || !d.ok) {
+      const err = new Error((d && (d.message || d.error)) || ("요청 실패 (HTTP " + resp.status + ")"));
+      if (d && d.error === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      if (d && d.errorCode) err.code = d.errorCode;
+      if (d && !d.errorCode && d.error) err.code = d.error;
+      throw err;
+    }
+    return d;
+  }
+  function adjustErrText(e) {
+    const code = e && e.code ? String(e.code) : "";
+    if (code === "unknown_action" || code === "adjust_unavailable") return adjVerWarnText(window.__invHistoryVersion || "v10 미만");
+    if (code === "invalid_targetQty") return "실재고 수량은 0 이상의 정수로 입력해 주세요.";
+    if (code === "invalid_unitCost") return "단가는 0원 이상의 숫자로 입력해 주세요.";
+    if (code === "item_not_found") return "현재고에서 이 품목을 찾지 못했어요. 실시간 새로고침 후 다시 시도해 주세요.";
+    if (code === "invalid_date") return "일자 형식이 올바르지 않아요 (YYYY-MM-DD).";
+    if (code === "unauthorized") return "인증값이 맞지 않아요. 다시 확인해 주세요.";
+    return (e && e.message) ? e.message : String(e);
+  }
+  function buildAdjPayload() {
+    const pick = adjPick;
+    const target = adjParseQty($("adjTarget") ? $("adjTarget").value : "");
+    const diff = target - Number(pick.q || 0);
+    const payload = {
+      date: String($("adjDate") ? $("adjDate").value : "").trim() || invToday(),
+      reason: String($("adjReason") ? $("adjReason").value : "").trim() || "실사조정",
+      items: [{
+        code: String(pick.c || ""),
+        name: String(pick.n || ""),
+        targetQty: target
+      }]
+    };
+    if (diff > 0) {
+      const uv = String($("adjUnit") ? $("adjUnit").value : "").trim();
+      if (uv !== "") payload.items[0].unitCost = Math.max(0, Math.round(Number(uv.replace(/,/g, "")) || 0));
+    }
+    const memo = String($("adjMemo") ? $("adjMemo").value : "").trim();
+    if (memo) payload.items[0].note = memo;
+    return payload;
+  }
+  function submitAdjust() {
+    if (adjBusy) return;
+    setAdjErr("");
+    const cf = $("adjConfirm"); if (cf) cf.classList.remove("show");
+    if (!adjPick) { setAdjErr("조정할 품목을 먼저 검색해서 선택해 주세요."); return; }
+    const raw = String($("adjTarget") ? $("adjTarget").value : "").trim();
+    if (raw === "") { setAdjErr("실재고 수량을 입력해 주세요."); return; }
+    const target = adjParseQty(raw);
+    if (!isFinite(target)) { setAdjErr("실재고는 0 이상의 정수로 입력해 주세요."); return; }
+    const dateStr = String($("adjDate") ? $("adjDate").value : "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) { setAdjErr("일자를 확인해 주세요 (YYYY-MM-DD)."); return; }
+    const diff = target - Number(adjPick.q || 0);
+    if (diff === 0) {
+      setAdjErr("차이가 0개예요 — 장부 수량과 같아 조정할 내용이 없어요.");
+      return;
+    }
+    let unit = 0;
+    if (diff > 0) {
+      const uv = String($("adjUnit") ? $("adjUnit").value : "").trim();
+      if (uv !== "" && (!/^\d+$/.test(uv.replace(/,/g, "")) || Number(uv.replace(/,/g, "")) < 0)) {
+        setAdjErr("단가는 0원 이상의 숫자로 입력해 주세요.");
+        return;
+      }
+      unit = uv === "" ? adjDefaultUnitOf(adjPick) : Math.round(Number(uv.replace(/,/g, "")));
+    }
+    const name = String(adjPick.n || "");
+    const memo = String($("adjMemo") ? $("adjMemo").value : "").trim();
+    let html = "'" + escapeHtml(name) + "' 재고를 장부 " + fmt(Number(adjPick.q || 0)) + "개 → 실재고 " + fmt(target) + "개 (" + (diff > 0 ? "+" : "−") + fmt(Math.abs(diff)) + "개) 로 조정할까요?<br>";
+    html += diff > 0
+      ? "증가: 입고로트에 조정 로트 추가(" + fmt(unit) + "원×" + fmt(diff) + "개" + (unit === 0 ? ", 미입력 0원" : "") + ") · 구매·판매현황에는 안 잡혀요"
+      : "감소: 선입선출(FIFO)로 오래된 로트부터 " + fmt(-diff) + "개 차감 · 구매·판매현황에는 안 잡혀요";
+    if (memo) html += "<br>메모: " + escapeHtml(memo);
+    $("adjConfirmText").innerHTML = html;
+    if (cf) cf.classList.add("show");
+  }
+  async function confirmAdjust() {
+    if (!adjPick || adjBusy) return;
+    const payload = buildAdjPayload();
+    setAdjErr("");
+    const cf = $("adjConfirm"); if (cf) cf.classList.remove("show");
+    setAdjBusy(true, "조정 중…");
+    try {
+      const d = await postAdjust(payload);
+      setAdjBusy(false);
+      const r0 = (d && Array.isArray(d.results) && d.results[0]) ? d.results[0] : null;
+      const nm = (r0 && r0.name) || String(adjPick.n || "");
+      const oldQ = r0 ? Number(r0.oldQty) : Number(adjPick.q || 0);
+      const newQ = r0 ? Number(r0.newQty) : payload.items[0].targetQty;
+      const df = r0 ? Number(r0.diff) : (newQ - oldQ);
+      closeAdjust();
+      showLToast("✅ 재고조정 완료 · " + nm + " " + fmt(oldQ) + "→" + fmt(newQ) + "개 (" + (df > 0 ? "+" : "−") + fmt(Math.abs(df)) + "개" + (r0 && r0.restoredFormulas ? " · 수식 복원" : "") + ")");
+      // 성공 직후 실시간 현재고 즉시 새로고침
+      if (typeof window.refreshFromSheet === "function") {
+        try { await window.refreshFromSheet(); } catch (e) {}
+      } else if (typeof window.refreshInventoryLive === "function") {
+        try { await window.refreshInventoryLive(true); } catch (e) {}
+      }
+    } catch (e) {
+      setAdjBusy(false);
+      setAdjErr(adjustErrText(e));
+    }
+  }
+  window.__invAdjustApi = {
+    open: openAdjust, close: closeAdjust, submit: submitAdjust, confirm: confirmAdjust,
+    pickItem: pickAdjItem, search: renderAdjAc, updateDiff: updateAdjDiff,
+    buildPayload: buildAdjPayload, verWarnText: adjVerWarnText
+  };
+
+  if ($("adjOpenBtn")) $("adjOpenBtn").addEventListener("click", openAdjust);
+  if ($("adjBackdrop")) {
+    $("adjBackdrop").addEventListener("click", e => { if (e.target === $("adjBackdrop")) closeAdjust(); });
+    $("adjClose").addEventListener("click", closeAdjust);
+    $("adjCancel").addEventListener("click", closeAdjust);
+    $("adjSubmit").addEventListener("click", submitAdjust);
+    $("adjConfirmNo").addEventListener("click", () => { const cf = $("adjConfirm"); if (cf) cf.classList.remove("show"); });
+    $("adjConfirmYes").addEventListener("click", confirmAdjust);
+    const asr = $("adjSearch");
+    if (asr) {
+      asr.addEventListener("input", renderAdjAc);
+      asr.addEventListener("search", renderAdjAc);
+    }
+    if ($("adjAc")) {
+      $("adjAc").addEventListener("click", e => {
+        const btn = e.target && e.target.closest ? e.target.closest(".adj-ac-item") : null;
+        if (!btn) return;
+        const idx = Number(btn.dataset.idx);
+        if (isFinite(idx) && adjAcItems[idx]) pickAdjItem(adjAcItems[idx]);
+      });
+    }
+    ["adjTarget", "adjUnit"].forEach(id => {
+      const el = $(id);
+      if (el) { el.addEventListener("input", updateAdjDiff); el.addEventListener("change", updateAdjDiff); }
     });
   }
 
