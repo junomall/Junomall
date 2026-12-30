@@ -1551,7 +1551,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         groups.get(k).push(i);
       }
     }
-    let totalNet = 0, totalBasis = 0;
+    let totalNet = 0, totalBasis = 0, totalSu = 0;
     let missingCount = 0, missingBundles = 0;
     for (const [k, idxs] of groups) {
       let firstNormal = -1, firstDirect = -1, hasMissing = false;
@@ -1572,12 +1572,16 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       });
       // 원가 미입력 건이 섞인 묶음은 손익을 비워 둔다 (0원으로 가짜 계산 금지)
       if (hasMissing) { missingBundles++; continue; }
-      let net = 0, basis = 0; // basis = 매출(상품매출) 합 — 마진율 분모
+      let net = 0, basis = 0, su = 0; // basis = 매출(상품매출) 합 / su = 쿠팡 결제액+배송비(S+U) 합
       for (const ri of idxs) {
         const r = rows[ri];
         const b = baseBasisNum(r, ratioNum);
         const shipCost = infos[ri].type === "normal" ? infos[ri].parcel * PARCEL_FEE : (infos[ri].directFee || 0);
         basis += baseSalesNum(r);
+        if (r.market === "쿠팡") {
+          const raw = r.rawRow || [];
+          su += num(raw[18]) + num(raw[20]);
+        }
         net += b - infos[ri].cost - shipCost;
         // 받은 배송비: 받은 행(isShipCarrier)마다 한 번 (11번가·쿠팡은 정산/결제액에 이미 포함)
         if (r.isShipCarrier && r.market !== "11번가" && r.market !== "쿠팡") {
@@ -1586,8 +1590,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       }
       totalNet += net;
       totalBasis += basis;
+      totalSu += su;
     }
-    return { infos, groups, totalNet: Math.round(totalNet), totalBasis: Math.round(totalBasis), missingCount, missingBundles };
+    return { infos, groups, totalNet: Math.round(totalNet), totalBasis: Math.round(totalBasis), totalSu: Math.round(totalSu), missingCount, missingBundles };
   }
   function makeCoupangRatioCtxFromRows(rows) {
     const daySum = new Map();
@@ -1628,7 +1633,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       const hasCp = rs.some(r => r.market === "쿠팡");
       const ratioNum = hasCp ? coupangRatioNum(ratioCtx, d) : null;
       const plan = planRowsLoss(rs, { ratioNum });
-      if (plan.totalBasis > 0 || plan.totalNet !== 0) out.set(d, { net: plan.totalNet, basis: plan.totalBasis });
+      if (plan.totalBasis > 0 || plan.totalNet !== 0) out.set(d, { net: plan.totalNet, basis: plan.totalBasis, su: plan.totalSu });
     }
     return out;
   }
@@ -2610,6 +2615,14 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       const iProd = colIndex(h, ["상품매출"]);
       const iSettle = colIndex(h, ["정산예정금액"]);
       const iShip = colIndex(h, ["배송비"]);
+      // 이전 전체요약의 손익 칸(총 순이익 · 숨김 손익 기준액) — 있으면 다시 내보낼 때도 순이익을 살린다.
+      const iNet = colIndex(h, ["총 순이익", "순이익"]);
+      const iBasis = colIndex(h, ["손익 기준액"]);
+      const readOptNum = (v) => {
+        if (v === "" || v == null) return null;
+        const n = (typeof v === "number") ? v : Number(String(v).replace(/,/g, ""));
+        return isFinite(n) ? n : null;
+      };
       for (let i = hIdx + 1; i < rows.length; i++) {
         const r = rows[i];
         if (!r || !r.length) continue;
@@ -2618,7 +2631,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         const prodSales = iProd !== -1 ? num(r[iProd]) : 0;
         const settleAmt = iSettle !== -1 ? num(r[iSettle]) : 0;
         const shipAmt = iShip !== -1 ? num(r[iShip]) : 0;
-        if (prodSales === 0 && settleAmt === 0 && shipAmt === 0) continue;
+        const summaryNet = iNet !== -1 ? readOptNum(r[iNet]) : null;
+        const summaryBasis = iBasis !== -1 ? readOptNum(r[iBasis]) : null;
+        if (prodSales === 0 && settleAmt === 0 && shipAmt === 0 && summaryNet == null) continue;
         let dateKey = label;
         const dm = label.match(/^(?:(\d{1,2})월\s*)?(\d{1,2})일$/);
         if (dm) {
@@ -2650,6 +2665,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           channel: market,
           isReturn: false,
           returnType: "",
+          summaryNet: summaryNet,
+          summaryBasis: summaryBasis,
           rawRow: null
         });
       }
@@ -3499,6 +3516,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 
     const usedSheetNames = new Set();
     const sheetMetaList = [];
+    // 쿠팡 일자별요약의 마진율 분모(S+U)를 날짜 탭 범위로 가리키기 위한 기록 (날짜 → {시트명, 행 범위, S/U 열})
+    const coupangDayInfo = new Map();
     for (const d of datesAsc) {
       let sName = tabLabelForDate(d).replace(/[\\/?*\[\]:]/g, "").slice(0, 31);
       if (usedSheetNames.has(sName)) sName = `${d}`.slice(0, 31);
@@ -3572,6 +3591,30 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         for (let i = 0; i < lossPlan.infos.length; i++) {
           if (lossPlan.infos[i].type === "missing") missingRowSet.add(dataStartRowNum + i);
         }
+        if (isCoupangSheet) {
+          // 손익 계산된 주문 행(정상·직송 묶음, 원가 미입력 묶음 제외)의 연속 행 범위
+          const compIdxs = [];
+          for (let i = 0; i < lossPlan.infos.length; i++) {
+            const inf = lossPlan.infos[i];
+            if ((inf.type === "normal" || inf.type === "direct") && !inf.bundleHasMissing) compIdxs.push(i);
+          }
+          const ranges = [];
+          let st = -1, prev = -2;
+          for (const i of compIdxs) {
+            if (st >= 0 && i === prev + 1) { prev = i; continue; }
+            if (st >= 0) ranges.push([dataStartRowNum + st, dataStartRowNum + prev]);
+            st = i; prev = i;
+          }
+          if (st >= 0) ranges.push([dataStartRowNum + st, dataStartRowNum + prev]);
+          const cpPayIdx = colIndex(headerRow, ["결제액"]);
+          const cpShipIdx = colIndex(headerRow, ["배송비"]);
+          coupangDayInfo.set(d, {
+            sheetName: sName,
+            ranges: ranges,
+            payCol: cpPayIdx >= 0 ? idxToColLetters(cpPayIdx) : "",
+            shipCol: cpShipIdx >= 0 ? idxToColLetters(cpShipIdx) : ""
+          });
+        }
       }
 
       let totalRow1Idx = -1;
@@ -3634,6 +3677,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     const appendSummaryTab = (rowsForTab, tabTitle, opts) => {
       opts = opts || {};
       const includeLoss = wantLoss && opts.includeLoss !== false;
+      const isRocketTab = !!opts.rocket;
+      const isCoupangTab = !!opts.coupang;
       const lossByDate = includeLoss ? (opts.lossByDate || computeLossByDate(rowsForTab, coupangRatioCtx)) : null;
       const tByDate = new Map();
       for (const r of rowsForTab) {
@@ -3659,30 +3704,107 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
         return tabMulti ? `${parseInt(d.slice(5, 7), 10)}월${parseInt(d.slice(8, 10), 10)}일` : `${parseInt(d.slice(8, 10), 10)}일`;
       };
+      const qSheet = (s) => `'${String(s).replace(/'/g, "''")}'`;
+      // 쿠팡 일자별요약 마진율 분모 = 손익 계산된 주문 행의 결제액(S)+배송비(U) 합 (날짜 탭 범위 참조)
+      const cpDenPartsForDay = (d) => {
+        const info = coupangDayInfo.get(d);
+        if (!info || !info.ranges || !info.ranges.length || !info.payCol || !info.shipCol) return null;
+        const parts = [];
+        for (const rg of info.ranges) {
+          parts.push(`SUMPRODUCT(--${qSheet(info.sheetName)}!${info.payCol}${rg[0]}:${info.payCol}${rg[1]})`);
+          parts.push(`SUMPRODUCT(--${qSheet(info.sheetName)}!${info.shipCol}${rg[0]}:${info.shipCol}${rg[1]})`);
+        }
+        return parts.join("+");
+      };
+      const rateCell = (formula, v) => (v === "" || v == null) ? { f: formula } : { t: "n", f: formula, v: v };
       const sumHead = ["날짜", "상품매출", "정산예정금액", "배송비", "", "상품매출+배송비", "정산예정금액+배송비"];
-      if (includeLoss) sumHead.push("총 순이익", "평균 마진율");
+      if (includeLoss) {
+        if (isRocketTab) sumHead.push("상품원가", "순이익", "마진율");
+        else sumHead.push("총 순이익", "평균 마진율");
+      }
       const sumAoA = [sumHead];
-      for (const d of tabAllDays) {
+      const lastDayRow = tabAllDays.length + 1;
+      let ln = 0, lden = 0, lcost = 0;
+      for (let di = 0; di < tabAllDays.length; di++) {
+        const d = tabAllDays[di];
+        const rn = di + 2;
         const dr = tByDate.get(d);
         const lv = includeLoss ? lossByDate.get(d) : null;
-        const tail = includeLoss ? [lv ? lv.net : "", (lv && lv.basis > 0) ? round4(lv.net / lv.basis) : ""] : [];
-        if (!dr || !dr.length) {
-          sumAoA.push([fmtDay(d), "", "", "", "", "", "", ...tail]);
+        const sm = (dr && dr.length) ? summarizeFn(dr) : null;
+        const baseRow = sm
+          ? [fmtDay(d), sm.prodSales, sm.settle, sm.ship, "", sm.sales, sm.settlePlusShip]
+          : [fmtDay(d), "", "", "", "", "", ""];
+        if (!includeLoss) { sumAoA.push(baseRow); continue; }
+        const netVal = (lv && lv.net != null) ? lv.net : "";
+        const F = sm ? sm.sales : 0;
+        if (isRocketTab) {
+          // 로켓그로스: 상품원가(= 정산예정금액 − 순이익) · 순이익 · 마진율(= 순이익 ÷ 총매출 F열)
+          const costVal = (netVal !== "") ? ((sm ? sm.settle : 0) - netVal) : "";
+          const f = `IF(I${rn}="","",IFERROR(ROUND(I${rn}/F${rn},4),0))`;
+          let v = "";
+          if (netVal !== "") {
+            ln += netVal; lcost += costVal;
+            if (sm) lden += F;
+            v = F > 0 ? round4(netVal / F) : 0;
+          }
+          baseRow.push(costVal, netVal, rateCell(f, v));
+        } else if (isCoupangTab) {
+          const denExpr = cpDenPartsForDay(d);
+          let f = denExpr ? `IF(H${rn}="","",IFERROR(ROUND(H${rn}/(${denExpr}),4),0))` : null;
+          if (f && f.length > 8000) f = null; // Excel 2007 수식 길이 제한(8192자) 방어
+          let cell = "";
+          if (netVal !== "") {
+            ln += netVal;
+            const suVal = (lv && lv.su != null) ? lv.su : 0;
+            if (f) {
+              lden += suVal;
+              cell = rateCell(f, suVal > 0 ? round4(netVal / suVal) : 0);
+            } else if (suVal > 0) {
+              lden += suVal;
+              cell = round4(netVal / suVal);
+            }
+          } else if (f) {
+            cell = rateCell(f, "");
+          }
+          baseRow.push(netVal, cell);
         } else {
-          const sm = summarizeFn(dr);
-          sumAoA.push([fmtDay(d), sm.prodSales, sm.settle, sm.ship, "", sm.sales, sm.settlePlusShip, ...tail]);
+          const f = `IF(H${rn}="","",IFERROR(ROUND(H${rn}/F${rn},4),0))`;
+          let v = "";
+          if (netVal !== "") {
+            ln += netVal;
+            if (sm) lden += F;
+            v = F > 0 ? round4(netVal / F) : 0;
+          }
+          baseRow.push(netVal, rateCell(f, v));
         }
+        sumAoA.push(baseRow);
       }
       const tot = summarizeFn(rowsForTab);
-      let totLossNet = "", totLossRate = "";
-      if (includeLoss) {
-        let ln = 0, lb = 0;
-        for (const v of lossByDate.values()) { ln += v.net; lb += v.basis; }
-        totLossNet = roundInt(ln);
-        totLossRate = lb > 0 ? round4(ln / lb) : "";
-      }
+      const totRowNum = lastDayRow + 1;
       const totRow = ["합계", tot.prodSales, tot.settle, tot.ship, "", tot.sales, tot.settlePlusShip];
-      if (includeLoss) totRow.push(totLossNet, totLossRate);
+      if (includeLoss) {
+        if (isRocketTab) {
+          const vTot = lden > 0 ? round4(ln / lden) : 0;
+          totRow.push(roundInt(lcost), roundInt(ln),
+            rateCell(`IFERROR(ROUND(I${totRowNum}/SUMIF(I2:I${lastDayRow},"<>",F2:F${lastDayRow}),4),0)`, vTot));
+        } else if (isCoupangTab) {
+          const allParts = [];
+          for (const d of tabAllDays) { const p = cpDenPartsForDay(d); if (p) allParts.push(p); }
+          const vTot = (allParts.length && lden > 0) ? round4(ln / lden) : "";
+          const cpTotFormula = allParts.length ? `IFERROR(ROUND(H${totRowNum}/(${allParts.join("+")}),4),0)` : "";
+          if (!cpTotFormula) totRow.push(roundInt(ln), "");
+          else if (cpTotFormula.length > 8000) {
+            // Excel 2007 수식 길이 제한(8192자) 방어 — 너무 길면 계산된 값으로 둔다
+            totRow.push(roundInt(ln), vTot !== "" ? vTot : "");
+          } else {
+            totRow.push(roundInt(ln), rateCell(cpTotFormula, vTot));
+          }
+        } else {
+          const vTot = lden > 0 ? round4(ln / lden) : 0;
+          totRow.push(roundInt(ln),
+            rateCell(`IFERROR(ROUND(H${totRowNum}/SUMIF(H2:H${lastDayRow},"<>",F2:F${lastDayRow}),4),0)`, vTot));
+        }
+      }
       sumAoA.push(totRow);
       const wsSum = XLSX.utils.aoa_to_sheet(sumAoA);
       XLSX.utils.book_append_sheet(wb, wsSum, tabTitle);
@@ -3692,25 +3814,34 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         headerRowIdx: 1,
         totalRow1Idx: sumAoA.length,
         totalRow2Idx: -1,
-        colCount: includeLoss ? 9 : 7,
-        rateColIdx: includeLoss ? 8 : -1
+        colCount: includeLoss ? (isRocketTab ? 10 : 9) : 7,
+        rateColIdx: includeLoss ? (isRocketTab ? 9 : 8) : -1
       });
     };
 
     if (isCoupangGroup && extraSummary && ((extraSummary.coupang && extraSummary.coupang.length) || (extraSummary.rocket && extraSummary.rocket.length))) {
       const cpLoss = wantLoss ? computeLossByDate(targetRows, coupangRatioCtx) : null;
-      appendSummaryTab(extraSummary.coupang || [], "쿠팡 일자별요약", wantLoss ? { lossByDate: cpLoss } : { includeLoss: false });
-      appendSummaryTab(extraSummary.rocket || [], "로켓그로스 일자별요약", { includeLoss: false });
+      appendSummaryTab(extraSummary.coupang || [], "쿠팡 일자별요약", wantLoss ? { lossByDate: cpLoss, coupang: true } : { includeLoss: false });
+      // 로켓그로스 일자별요약: 상품원가·순이익·마진율 3열 — 순이익은 전체요약 로켓그로스 탭의 '총 순이익'에서 가져온다.
+      const rocketLoss = new Map();
+      if (wantLoss) {
+        for (const r of (extraSummary.rocket || [])) {
+          if (r && r.isSummaryRow && r.summaryNet != null && !rocketLoss.has(r.dateKey)) {
+            rocketLoss.set(r.dateKey, { net: r.summaryNet });
+          }
+        }
+      }
+      appendSummaryTab(extraSummary.rocket || [], "로켓그로스 일자별요약", wantLoss ? { rocket: true, lossByDate: rocketLoss } : { includeLoss: false });
     } else if (hasGmOrAc) {
       const gmRows = targetRows.filter(r => r.market === "지마켓" || String(r.channel || "").includes("지마켓"));
       const acRows = targetRows.filter(r => r.market === "옥션" || String(r.channel || "").includes("옥션"));
       appendSummaryTab(gmRows, "지마켓 일자별요약");
       appendSummaryTab(acRows, "옥션 일자별요약");
     } else {
-      appendSummaryTab(targetRows, "일자별요약");
+      appendSummaryTab(targetRows, "일자별요약", isCoupangGroup ? { coupang: true } : undefined);
     }
 
-    moveSummarySheetsFirst(wb, sheetMetaList);
+    moveSummarySheetsLast(wb, sheetMetaList);
     const rawU8 = new Uint8Array(XLSX.write(wb, { bookType: "xlsx", type: "array" }));
     const styledU8 = applyNaverExcelStyles(rawU8, sheetMetaList);
     return new Blob([styledU8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -3748,8 +3879,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 
     const coupangRatioCtx = wantLoss ? makeCoupangRatioCtxFromRows(allRows.filter(r => r.isSummaryRow && r.market === "쿠팡")) : null;
     const rawAllRows = allRows.filter(r => !r.isSummaryRow);
-    const allLossByDate = wantLoss ? computeLossByDate(rawAllRows, coupangRatioCtx) : new Map();
-    const includeLossBlock = wantLoss && rawAllRows.length > 0;
+    const hasSummaryNetRows = allRows.some(r => r.isSummaryRow && r.summaryNet != null);
+    const includeLossBlock = wantLoss && (rawAllRows.length > 0 || hasSummaryNetRows);
 
     const chOrder = ["네이버", "지마켓", "옥션", "11번가", "쿠팡", "로켓그로스", "톡스토어"];
     const byChannel = new Map();
@@ -3764,10 +3895,26 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     ];
 
     const sheetMetaList = [];
+    const channelSheetInfos = []; // 전체합계 손익 블록이 채널 탭을 참조할 때 쓰는 채널별 손익 정보
     const buildSheetForRows = (rows, tabName) => {
       const rawRows = rows.filter(r => !r.isSummaryRow);
-      const includeLoss = wantLoss && rawRows.length > 0;
-      const lossByDate = includeLoss ? computeLossByDate(rawRows, coupangRatioCtx) : null;
+      const isCoupangChannel = tabName === "쿠팡";
+      let includeLoss = false;
+      let lossByDate = null;
+      if (wantLoss) {
+        if (rawRows.length > 0) {
+          includeLoss = true;
+          lossByDate = computeLossByDate(rawRows, coupangRatioCtx);
+        } else if (rows.some(r => r.isSummaryRow && r.summaryNet != null)) {
+          // 이전 전체요약의 손익 칸(총 순이익)을 그대로 이어 쓴다
+          includeLoss = true;
+          lossByDate = new Map();
+          for (const r of rows) {
+            if (!r.isSummaryRow || r.summaryNet == null || lossByDate.has(r.dateKey)) continue;
+            lossByDate.set(r.dateKey, { net: r.summaryNet, basis: 0, su: r.summaryBasis != null ? r.summaryBasis : null });
+          }
+        }
+      }
       const byDay = new Map();
       for (const r of rows) {
         if (!byDay.has(r.dateKey)) byDay.set(r.dateKey, []);
@@ -3776,27 +3923,74 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       const head = ["날짜", "상품매출", "정산예정금액", "배송비", "", "상품매출+배송비", "정산예정금액+배송비"];
       if (includeLoss) head.push("총 순이익", "평균 마진율");
       const aoa = [head];
-      for (const d of allDays) {
+      const lastDayRow = allDays.length + 1;
+      const totRowNum = lastDayRow + 1;
+      const perDayF = new Map();
+      let ln = 0, lden = 0;
+      for (let di = 0; di < allDays.length; di++) {
+        const d = allDays[di];
+        const rn = di + 2;
         const dr = byDay.get(d);
         const lv = includeLoss ? lossByDate.get(d) : null;
-        const tail = includeLoss ? [lv ? lv.net : "", (lv && lv.basis > 0) ? round4(lv.net / lv.basis) : ""] : [];
+        let F = 0;
+        let baseRow;
         if (!dr || !dr.length) {
-          aoa.push([dayLabel(d), "", "", "", "", "", "", ...tail]);
+          baseRow = [dayLabel(d), "", "", "", "", "", ""];
         } else {
           const s = summarizeFn(dr);
-          aoa.push([dayLabel(d), s.prodSales, s.settle, s.ship, "", s.sales, s.settlePlusShip, ...tail]);
+          F = s.sales;
+          perDayF.set(d, F);
+          baseRow = [dayLabel(d), s.prodSales, s.settle, s.ship, "", s.sales, s.settlePlusShip];
         }
+        if (includeLoss) {
+          const netVal = lv ? lv.net : "";
+          let cell = "";
+          if (isCoupangChannel) {
+            // 쿠팡: 마진율 분모 = 손익 계산된 주문 행의 결제액+배송비(S+U) 합 (전체요약엔 날짜 탭이 없어 분모를 값으로 넣는다)
+            const suVal = (lv && lv.su != null) ? lv.su : null;
+            if (suVal != null) {
+              const f = `IF(H${rn}="","",IFERROR(ROUND(H${rn}/${suVal},4),0))`;
+              if (netVal !== "" && suVal > 0) {
+                ln += netVal; lden += suVal;
+                cell = { t: "n", f: f, v: round4(netVal / suVal) };
+              } else {
+                cell = { f: f };
+              }
+            }
+          } else {
+            const f = `IF(H${rn}="","",IFERROR(ROUND(H${rn}/F${rn},4),0))`;
+            let v = "";
+            if (netVal !== "") {
+              ln += netVal; lden += F;
+              v = F > 0 ? round4(netVal / F) : 0;
+            }
+            cell = (v === "") ? { f: f } : { t: "n", f: f, v: v };
+          }
+          baseRow.push(netVal, cell);
+        }
+        aoa.push(baseRow);
       }
       const tot = summarizeFn(rows);
       const totArr = ["합계", tot.prodSales, tot.settle, tot.ship, "", tot.sales, tot.settlePlusShip];
       if (includeLoss) {
-        let ln = 0, lb = 0;
-        for (const v of lossByDate.values()) { ln += v.net; lb += v.basis; }
-        totArr.push(roundInt(ln), lb > 0 ? round4(ln / lb) : "");
+        let totCell = "";
+        if (isCoupangChannel) {
+          let suTotal = 0, hasSu = false;
+          for (const v of lossByDate.values()) { if (v && v.su != null) { suTotal += v.su; hasSu = true; } }
+          if (hasSu) {
+            const f = `IFERROR(ROUND(H${totRowNum}/${suTotal},4),0)`;
+            totCell = (suTotal > 0) ? { t: "n", f: f, v: round4(ln / suTotal) } : { f: f };
+          }
+        } else {
+          const vTot = lden > 0 ? round4(ln / lden) : 0;
+          totCell = { t: "n", f: `IFERROR(ROUND(H${totRowNum}/SUMIF(H2:H${lastDayRow},"<>",F2:F${lastDayRow}),4),0)`, v: vTot };
+        }
+        totArr.push(roundInt(ln), totCell);
       }
       aoa.push(totArr);
+      const safeName = tabName.replace(/[\\/?*\[\]:]/g, "").slice(0, 31);
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      XLSX.utils.book_append_sheet(wb, ws, tabName.replace(/[\\/?*\[\]:]/g, "").slice(0, 31));
+      XLSX.utils.book_append_sheet(wb, ws, safeName);
       sheetMetaList.push({
         isSummary: true,
         hasGuide: false,
@@ -3806,6 +4000,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         colCount: includeLoss ? 9 : 7,
         rateColIdx: includeLoss ? 8 : -1
       });
+      channelSheetInfos.push({ name: safeName, isCoupang: isCoupangChannel, includeLoss: includeLoss, lossByDate: lossByDate, perDayF: perDayF });
     };
 
     const buildMatrixTotalSheet = () => {
@@ -3849,8 +4044,56 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       const settleSums = new Array(9).fill(0);
       const settleCnts = new Array(9).fill(0);
       let lossTotalNet = 0, lossTotalBasis = 0, lossDays = 0;
+      // 날짜별 손익 합계 — 채널 탭과 같은 손익맵을 쓴다 (비쿠팡 분모=총매출 F열, 쿠팡 분모=S+U 합)
+      const dayLoss = new Map();
+      for (const ci of channelSheetInfos) {
+        if (!ci.includeLoss || !ci.lossByDate) continue;
+        for (const [d, lv] of ci.lossByDate) {
+          if (!lv || lv.net == null) continue;
+          if (!dayLoss.has(d)) dayLoss.set(d, { net: 0, basis: 0 });
+          const o = dayLoss.get(d);
+          o.net += lv.net;
+          if (ci.isCoupang) { if (lv.su != null) o.basis += lv.su; }
+          else { const fv = ci.perDayF.get(d); if (fv != null) o.basis += fv; }
+        }
+      }
+      const lossChannelInfos = channelSheetInfos.filter(ci => ci.includeLoss);
+      const qName = (s) => `'${String(s).replace(/'/g, "''")}'`;
+      // 일자 행 마진율 분모 = 손익 계산된 채널의 총매출 합 (비쿠팡=F열, 쿠팡=손익 계산된 주문 행 S+U 합)
+      const denDayExpr = (di) => {
+        const cr = di + 2;
+        const parts = [];
+        for (const ci of lossChannelInfos) {
+          if (ci.isCoupang) {
+            const lv = ci.lossByDate ? ci.lossByDate.get(allDays[di]) : null;
+            const su = (lv && lv.su != null) ? lv.su : 0;
+            parts.push(`IF(${qName(ci.name)}!H${cr}="",0,${su})`);
+          } else {
+            parts.push(`IF(${qName(ci.name)}!H${cr}="",0,${qName(ci.name)}!F${cr})`);
+          }
+        }
+        return parts.length ? parts.join("+") : "0";
+      };
+      // 합계 행 마진율 분모 = 채널별 SUMIF(순이익 있는 행의 F열 합, 쿠팡은 S+U 합)
+      const denTotalExpr = () => {
+        const lastDayRow = allDays.length + 1;
+        const totRowNum = lastDayRow + 1;
+        const parts = [];
+        for (const ci of lossChannelInfos) {
+          if (ci.isCoupang) {
+            let suTotal = 0;
+            if (ci.lossByDate) for (const v of ci.lossByDate.values()) if (v && v.su != null) suTotal += v.su;
+            parts.push(`IF(${qName(ci.name)}!H${totRowNum}="",0,${suTotal})`);
+          } else {
+            parts.push(`SUMIF(${qName(ci.name)}!H2:H${lastDayRow},"<>",${qName(ci.name)}!F2:F${lastDayRow})`);
+          }
+        }
+        return parts.length ? parts.join("+") : "0";
+      };
+      const rateCellOf = (formula, v) => (v === "" || v == null) ? { f: formula } : { t: "n", f: formula, v: v };
 
-      for (const d of allDays) {
+      for (let di = 0; di < allDays.length; di++) {
+        const d = allDays[di];
         const dayNum = /^\d{4}-\d{2}-\d{2}$/.test(d)
           ? (multiMonth ? `${parseInt(d.slice(5, 7), 10)}/${parseInt(d.slice(8, 10), 10)}` : parseInt(d.slice(8, 10), 10))
           : d;
@@ -3891,9 +4134,12 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           dayNum, ...rightVals, (hasAny && daySettleSum !== 0) ? daySettleSum : ""
         ];
         if (includeLossBlock) {
-          const lv = allLossByDate.get(d);
+          const lv = dayLoss.get(d);
           if (lv && (lv.basis > 0 || lv.net !== 0)) {
-            rowOut.push("", dayNum, lv.net, lv.basis > 0 ? round4(lv.net / lv.basis) : "");
+            const rn = aoa.length + 1; // 이 행의 엑셀 행 번호
+            const fY = `IF(X${rn}="","",IFERROR(ROUND(X${rn}/(${denDayExpr(di)}),4),0))`;
+            const vY = lv.basis > 0 ? round4(lv.net / lv.basis) : 0;
+            rowOut.push("", dayNum, lv.net, rateCellOf(fY, vY));
             lossTotalNet += lv.net;
             lossTotalBasis += lv.basis;
             if (lv.basis > 0) lossDays++;
@@ -3907,13 +4153,15 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       const totLeft = salesSums.map((v, idx) => salesCnts[idx] > 0 ? v : "");
       const totRight = settleSums.map((v, idx) => settleCnts[idx] > 0 ? v : "");
       const totRow = ["합계", ...totLeft, "", "합계", ...totRight];
-      if (includeLossBlock) totRow.push("", "", roundInt(lossTotalNet), lossTotalBasis > 0 ? round4(lossTotalNet / lossTotalBasis) : "");
+      const vLossTot = lossTotalBasis > 0 ? round4(lossTotalNet / lossTotalBasis) : 0;
+      const rTotRow = aoa.length + 1; // 합계 행 엑셀 행 번호
+      if (includeLossBlock) totRow.push("", "", roundInt(lossTotalNet), rateCellOf(`IFERROR(ROUND(X${rTotRow}/(${denTotalExpr()}),4),0)`, vLossTot));
       aoa.push(totRow);
 
       const avgLeft = salesSums.map((v, idx) => salesCnts[idx] > 0 ? Math.round(v / salesCnts[idx]) : "");
       const avgRight = settleSums.map((v, idx) => settleCnts[idx] > 0 ? Math.round(v / settleCnts[idx]) : "");
       const avgRow = ["평균", ...avgLeft, "", "평균", ...avgRight];
-      if (includeLossBlock) avgRow.push("", "", lossDays ? roundInt(lossTotalNet / lossDays) : "", lossTotalBasis > 0 ? round4(lossTotalNet / lossTotalBasis) : "");
+      if (includeLossBlock) avgRow.push("", "", lossDays ? roundInt(lossTotalNet / lossDays) : "", rateCellOf(`IFERROR(ROUND(X${rTotRow}/(${denTotalExpr()}),4),0)`, vLossTot));
       aoa.push(avgRow);
 
       const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -3938,7 +4186,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     for (const ch of channels) buildSheetForRows(byChannel.get(ch), ch);
     buildMatrixTotalSheet();
 
-    moveSummarySheetsFirst(wb, sheetMetaList);
+    moveSummarySheetsLast(wb, sheetMetaList);
     const rawU8 = new Uint8Array(XLSX.write(wb, { bookType: "xlsx", type: "array" }));
     const styledU8 = applyNaverExcelStyles(rawU8, sheetMetaList);
     return new Blob([styledU8], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -4032,14 +4280,19 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     return s;
   }
 
-  // 요약 탭(일자별요약·전체합계)을 맨 앞으로 옮겨 엑셀을 열자마자 요약이 보이게 한다.
+  // 요약 탭(일자별요약·전체합계)을 맨 오른쪽(마지막)으로 옮긴다 — 엑셀을 열자마자 맨 오른쪽의 요약 탭이 활성화된다.
   // SheetJS는 wb.SheetNames 순서대로 sheet1..N.xml을 쓰고 workbook.xml <sheets>도 같은 순서라,
   // 스타일 적용용 sheetMetaList도 같은 순서로 함께 맞춘다.
-  // 전체합계(매트릭스) > 일자별요약 > 일자별 시트 순.
-  function moveSummarySheetsFirst(wb, sheetMetaList) {
+  // 일자별 시트 > (옥션·로켓그로스 같은 보조 요약) > 대표 요약(지마켓·쿠팡 일자별요약 / 일자별요약 / 전체합계) 순.
+  function moveSummarySheetsLast(wb, sheetMetaList) {
     const oldNames = wb.SheetNames.slice();
-    const rank = (m) => (m && m.isMatrixSummary) ? 0 : (m && m.isSummary) ? 1 : 2;
-    const order = sheetMetaList.map((m, i) => i).sort((a, b) => (rank(sheetMetaList[a]) - rank(sheetMetaList[b])) || (a - b));
+    const rank = (name, m) => {
+      if (!m || !m.isSummary) return 0;
+      if (m.isMatrixSummary) return 99;
+      if (name === "옥션 일자별요약" || name === "로켓그로스 일자별요약") return 1;
+      return 2;
+    };
+    const order = sheetMetaList.map((m, i) => i).sort((a, b) => (rank(oldNames[a], sheetMetaList[a]) - rank(oldNames[b], sheetMetaList[b])) || (a - b));
     const newNames = order.map(i => oldNames[i]);
     const newMeta = order.map(i => sheetMetaList[i]);
     for (let i = 0; i < newNames.length; i++) wb.SheetNames[i] = newNames[i];
@@ -4204,8 +4457,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         if (!entry) continue;
         let xml = dec.decode(new Uint8Array(entry.content));
 
-        // 첫 번째(요약) 탭을 선택된 탭으로 표시
-        if (i === 0 && !/tabSelected=/.test(xml)) {
+        // 활성 탭 = 맨 오른쪽 요약 탭(activeTab). tabSelected="1"은 활성 탭에만 붙인다.
+        xml = xml.replace(/\stabSelected="[^"]*"/g, "");
+        if (i === sheetMetaList.length - 1) {
           xml = xml.replace(/<sheetView(\s|\/)/, '<sheetView tabSelected="1"$1');
         }
 
@@ -4213,7 +4467,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         const exactColsXml = meta.isMatrixSummary
           ? (`<cols><col min="1" max="1" width="6.5" customWidth="1"/><col min="2" max="9" width="12.5" customWidth="1"/><col min="10" max="10" width="13.5" customWidth="1"/><col min="11" max="11" width="3.5" customWidth="1"/><col min="12" max="12" width="6.5" customWidth="1"/><col min="13" max="20" width="12.5" customWidth="1"/><col min="21" max="21" width="13.5" customWidth="1"/>` + (meta.includeLossBlock ? `<col min="22" max="22" width="3.5" customWidth="1"/><col min="23" max="23" width="6.5" customWidth="1"/><col min="24" max="25" width="12.5" customWidth="1"/>` : "") + `</cols>`)
           : (meta.isSummary
-            ? `<cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="4" width="17" customWidth="1"/><col min="5" max="5" width="4" customWidth="1"/><col min="6" max="${meta.colCount >= 9 ? 9 : 7}" width="20" customWidth="1"/></cols>`
+            ? `<cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="4" width="17" customWidth="1"/><col min="5" max="5" width="4" customWidth="1"/><col min="6" max="${Math.max(7, meta.colCount || 7)}" width="20" customWidth="1"/></cols>`
             : `<cols><col min="1" max="${meta.colCount || 22}" width="28.5" customWidth="1"/></cols>`);
         if (/<cols>[\s\S]*?<\/cols>/.test(xml)) {
           xml = xml.replace(/<cols>[\s\S]*?<\/cols>/, exactColsXml);
@@ -4361,12 +4615,13 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       }
 
       // Force Excel to recalculate formulas (FIFO 손익 수식) when opened
-      // + open straight onto the first tab (일자별요약 / 전체합계)
+      // + open straight onto the last (summary) tab
       try {
         const wbEntry = XLSX.CFB.find(cfb, "/xl/workbook.xml");
         if (wbEntry) {
           let wxml = dec.decode(new Uint8Array(wbEntry.content));
-          const bookViewsXml = `<bookViews><workbookView firstSheet="0" activeTab="0"/></bookViews>`;
+          const activeTabIdx = Math.max(0, sheetMetaList.length - 1);
+          const bookViewsXml = `<bookViews><workbookView activeTab="${activeTabIdx}"/></bookViews>`;
           if (/<bookViews>[\s\S]*?<\/bookViews>/.test(wxml)) {
             wxml = wxml.replace(/<bookViews>[\s\S]*?<\/bookViews>/, bookViewsXml);
           } else if (/<sheets\b/.test(wxml)) {
