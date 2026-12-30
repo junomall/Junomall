@@ -289,7 +289,36 @@ button.sheet-link.loading::before {
   cursor: pointer;
 }
 .t-del:hover { color: var(--red); }
-.p-name-cell { position: relative; min-width: 220px; }
+.p-name-cell { position: relative; min-width: 160px; }
+/* 품목명 열 너비 조절 — 헤더 오른쪽 경계를 좌우로 잡아끌기 (localStorage 유지 · 두 번 누르면 기본 너비) */
+.p-name-th { position: relative; min-width: 300px; }
+.p-name-th .th-inner { display: inline-block; padding-right: 8px; }
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 16px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.col-resize::before {
+  content: "";
+  width: 2px;
+  height: 58%;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .12s ease;
+}
+.col-resize:hover::before, .col-resize:focus-visible::before, .col-resize.active::before { background: var(--key); opacity: .45; }
+.col-resize.active::before { opacity: .85; }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-user-select: none !important; user-select: none !important; }
 .ac-list {
   position: fixed;
   background: var(--card);
@@ -1631,7 +1660,7 @@ button.sheet-link.loading::before {
       <div class="p-meta-grid">
         <div class="p-field">
           <label for="pDate">일자</label>
-          <input class="p-input" id="pDate" type="date" value="2026-12-26">
+          <input class="p-input" id="pDate" type="date">
         </div>
         <div class="p-field">
           <label for="pVendorSelect">거래처 (선택 또는 추가)</label>
@@ -1666,12 +1695,12 @@ button.sheet-link.loading::before {
     </div>
 
     <div class="p-table-wrap">
-      <table class="p-table">
+      <table class="p-table" id="pTable">
         <thead>
           <tr>
             <th style="width:36px">#</th>
             <th style="width:128px">품목코드</th>
-            <th>품목명 (검색 자동완성)</th>
+            <th class="p-name-th" id="pNameTh"><span class="th-inner">품목명 (검색 자동완성)</span><span class="col-resize" id="pNameResize" role="separator" aria-orientation="vertical" aria-label="품목명 열 너비 조절" title="좌우로 잡아끌어 품목명 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
             <th class="r" style="width:74px">수량</th>
             <th class="r" style="width:100px" id="pUnitHead">단가</th>
             <th class="r" style="width:100px">공급가액</th>
@@ -1775,7 +1804,7 @@ button.sheet-link.loading::before {
         <div class="p-meta-grid">
           <div class="p-field">
             <label for="sInDate">일자</label>
-            <input class="p-input" id="sInDate" type="date" value="2026-12-28">
+            <input class="p-input" id="sInDate" type="date">
           </div>
           <div class="p-field">
             <label>출고 구분</label>
@@ -1846,7 +1875,7 @@ button.sheet-link.loading::before {
           <div class="p-meta-grid">
             <div class="p-field">
               <label for="sRetDate">반품 일자</label>
-              <input class="p-input" id="sRetDate" type="date" value="2026-12-28">
+              <input class="p-input" id="sRetDate" type="date">
             </div>
             <div class="p-field">
               <label>사업체<span class="si-req">필수</span></label>
@@ -3170,8 +3199,8 @@ function renderPurchase() {
     return (
       '<tr data-idx="' + i + '">' +
         '<td>' + (i + 1) + '</td>' +
-        '<td><input class="t-in p-code" type="text" value="' + escapeHtml(row.code) + '" placeholder="자동입력"></td>' +
-        '<td class="p-name-cell"><input class="t-in p-name" type="text" value="' + escapeHtml(row.name) + '" placeholder="품목명 검색…" autocomplete="off"></td>' +
+        '<td><input class="t-in p-code" type="text" value="' + escapeHtml(row.code) + '" placeholder="자동입력" title="' + escapeHtml(row.code) + '"></td>' +
+        '<td class="p-name-cell"><input class="t-in p-name" type="text" value="' + escapeHtml(row.name) + '" placeholder="품목명 검색…" autocomplete="off" title="' + escapeHtml(row.name) + '"></td>' +
         '<td class="r"><input class="t-in r p-qty" type="number" inputmode="numeric" value="' + escapeHtml(row.qty) + '" placeholder="0"></td>' +
         '<td class="r"><input class="t-in r p-price" type="number" inputmode="numeric" value="' + escapeHtml(row.price) + '" placeholder="0"></td>' +
         '<td class="r">' + (c.sup ? fmt(c.sup) : '0') + '</td>' +
@@ -3252,17 +3281,37 @@ function buildCopyText() {
   return lines.join("\n");
 }
 
+function purchaseFormInProgress() {
+  for (let i = 0; i < pRows.length; i++) {
+    const r = pRows[i];
+    if (!r) continue;
+    if (String(r.code || "").trim() || String(r.name || "").trim() || String(r.qty || "").trim() || String(r.price || "").trim() || String(r.note || "").trim()) return true;
+  }
+  return false;
+}
+// 구매입력 탭을 열 때마다 오늘(KST) 날짜로 — 이미 입력 중인 품목이 있으면 폼을 덮지 않는다
+function refreshPurchaseDateOnOpen() {
+  if (purchaseFormInProgress()) return;
+  const el = $("pDate");
+  if (!el) return;
+  const t = invToday();
+  if (el.value !== t) { el.value = t; savePurchaseDraft(); }
+}
+
 function initPurchase() {
   renderVendorSelects();
+  $("pDate").value = invToday();
   try {
     const saved = JSON.parse(localStorage.getItem("inv_purchase_draft") || "null");
     if (saved && Array.isArray(saved.rows) && saved.rows.length) {
-      if (saved.date) $("pDate").value = saved.date;
       if (saved.vendor) renderVendorSelects(saved.vendor);
       if (saved.taxType) $("pTaxType").value = saved.taxType;
       else $("pTaxType").value = "vat_incl";
       purchaseStore = (saved.store === "우리가게" || saved.store === "주노몰") ? saved.store : "";
       pRows = saved.rows;
+      // 입력 중이던 품목이 있을 때만 저장된 날짜 유지 (빈 초안의 옛 날짜로 고정되지 않게)
+      if (saved.date && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date)) && purchaseFormInProgress()) $("pDate").value = saved.date;
+      else if (saved.date && String(saved.date) !== $("pDate").value) savePurchaseDraft();
     } else {
       $("pTaxType").value = "vat_incl";
       purchaseStore = "";
@@ -3273,6 +3322,7 @@ function initPurchase() {
     purchaseStore = "";
     pRows = [newPRow(), newPRow(), newPRow()];
   }
+  if (!$("pDate").value) $("pDate").value = invToday();
   renderPurchaseStore();
   renderPurchase();
 }
@@ -3286,6 +3336,7 @@ $("modeTabs").addEventListener("click", e => {
   $("purchaseView").style.display = mode === "purchase" ? "block" : "none";
   $("salesView").style.display = mode === "sales" ? "block" : "none";
   hideAc();
+  if (mode === "purchase") refreshPurchaseDateOnOpen();
   if (mode === "sales") showSalesSub(sInSubTab);
 });
 
@@ -3301,6 +3352,7 @@ $("pSubTabs").addEventListener("click", e => {
   $("pInputPane").style.display = sub === "input" ? "block" : "none";
   $("purchaseDataPane").style.display = sub === "data" ? "block" : "none";
   hideAc();
+  if (sub === "input") refreshPurchaseDateOnOpen();
   if (sub === "data" && typeof window.initPurchaseStatus === "function") window.initPurchaseStatus();
 });
 
@@ -3341,9 +3393,10 @@ $("pBody").addEventListener("input", e => {
   const idx = Number(tr.dataset.idx);
   const row = pRows[idx];
   if (!row) return;
-  if (e.target.classList.contains("p-code")) row.code = e.target.value;
+  if (e.target.classList.contains("p-code")) { row.code = e.target.value; e.target.title = row.code; }
   else if (e.target.classList.contains("p-name")) {
     row.name = e.target.value;
+    e.target.title = row.name;
     showAc(e.target, idx);
   }
   else if (e.target.classList.contains("p-qty")) row.qty = e.target.value;
@@ -3395,6 +3448,7 @@ $("pReset").addEventListener("click", () => {
   $("pVendorSelect").value = "";
   $("pTaxType").value = "vat_incl";
   purchaseStore = "";
+  $("pDate").value = invToday();
   renderPurchaseStore();
   renderPurchase();
   savePurchaseDraft();
@@ -3470,10 +3524,11 @@ $("pDirectSave").addEventListener("click", async () => {
     showToast("✅ 구글 시트에 " + d.count + "건 저장했어요! 시트 새로고침 중…");
     pRows = [newPRow(), newPRow(), newPRow()];
     purchaseStore = "";
+    $("pDate").value = invToday();
     renderPurchaseStore();
     renderPurchase();
     savePurchaseDraft();
-    // PC: Apps Script v5 직접 저장 직후 — 실행 중인 요청이 있어도 기다렸다가 입출고내역을 강제로 새로 받는다 (pDate 기본값 유지)
+    // PC: Apps Script v5 직접 저장 직후 — 실행 중인 요청이 있어도 기다렸다가 입출고내역을 강제로 새로 받는다 (저장 후 일자는 오늘로 리셋)
     if (typeof window.refreshPurchaseHistory === "function") {
       try { await window.refreshPurchaseHistory({ force: true }); } catch (err) {}
     }
@@ -3594,16 +3649,20 @@ const SI_SET_RULES = {
   "NE20448": { rule: "규칙 21", companions: ["NE-pouch"] }
 };
 
-function siToday() {
+// 오늘 날짜(한국시간 Asia/Seoul YYYY-MM-DD) — 구매입력·판매입력·반품입력 기본값.
+// UTC(toISOString 등) 기준으로 계산하면 아침 0~9시에 어제 날짜가 되므로 반드시 KST로 계산한다.
+function invToday() {
   const ov = String(window.__TODAY_OVERRIDE || "");
   if (/^\d{4}-\d{2}-\d{2}$/.test(ov)) return ov;
   try {
     const f = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     if (/^\d{4}-\d{2}-\d{2}$/.test(f)) return f;
   } catch (e) {}
-  const n = new Date();
-  return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
+  // Intl을 못 쓰는 환경에서도 UTC+9(한국시간)로 계산 — UTC 날짜(아침엔 어제)로 떨어지지 않게
+  const k = new Date(Date.now() + 9 * 3600000);
+  return k.getUTCFullYear() + "-" + String(k.getUTCMonth() + 1).padStart(2, "0") + "-" + String(k.getUTCDate()).padStart(2, "0");
 }
+function siToday() { return invToday(); }
 
 function siFindItem(code) {
   const list = allItems || [];
@@ -4003,6 +4062,7 @@ function showSalesSub(sub) {
   const dp = $("salesDataPane"); if (dp) dp.style.display = sInSubTab === "data" ? "block" : "none";
   hideAc();
   if (sInSubTab !== "input") hideSalesAc();
+  if (sInSubTab === "input") { refreshSalesDateOnOpen(); refreshReturnDateOnOpen(); }
   if (sInSubTab === "data") {
     if (window.__salesLedger && typeof window.__salesLedger.render === "function") window.__salesLedger.render();
     if (typeof window.refreshPurchaseHistory === "function") {
@@ -4011,13 +4071,26 @@ function showSalesSub(sub) {
   }
 }
 
+function salesFormInProgress() {
+  if (Array.isArray(sInRows) && sInRows.length) return true;
+  const m = $("sInMemo");
+  return !!(m && String(m.value || "").trim());
+}
+// 판매입력 탭을 열 때마다 오늘(KST) 날짜로 — 이미 담은 품목/메모가 있으면 폼을 덮지 않는다
+function refreshSalesDateOnOpen() {
+  if (salesFormInProgress()) return;
+  const el = $("sInDate");
+  if (!el) return;
+  const t = invToday();
+  if (el.value !== t) { el.value = t; saveSalesDraft(); }
+}
+
 function initSalesInput() {
   try {
-    $("sInDate").value = siToday();
+    $("sInDate").value = invToday();
     const raw = localStorage.getItem(SI_DRAFT_KEY);
     const saved = raw ? JSON.parse(raw) : null;
     if (saved && typeof saved === "object") {
-      if (saved.date && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date))) $("sInDate").value = saved.date;
       if (saved.reason === "일반 출고" || saved.reason === "로켓그로스 입고") sInReasonVal = saved.reason;
       if (saved.memo) $("sInMemo").value = String(saved.memo);
       if (Array.isArray(saved.rows)) {
@@ -4026,8 +4099,12 @@ function initSalesInput() {
           qty: Math.max(1, Math.floor(Number(r.qty) || 1))
         }));
       }
+      // 입력 중이던 품목/메모가 있을 때만 저장된 날짜 유지 (빈 초안의 옛 날짜로 고정되지 않게)
+      if (saved.date && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date)) && salesFormInProgress()) $("sInDate").value = saved.date;
+      else if (saved.date && String(saved.date) !== $("sInDate").value) saveSalesDraft();
     }
   } catch (e) {}
+  if (!$("sInDate").value) $("sInDate").value = invToday();
   if (!(Number($("sInQty").value) >= 1)) $("sInQty").value = 1;
   renderSalesReason();
   renderSalesQueue();
@@ -4170,6 +4247,7 @@ $("sInConfirmYes").addEventListener("click", async () => {
     $("sInMemo").value = "";
     $("sInSearch").value = "";
     $("sInQty").value = 1;
+    $("sInDate").value = invToday();
     hideSalesAc();
     renderSalesReason();
     renderSalesQueue();
@@ -4224,6 +4302,7 @@ function setSalesInputMode(mode) {
   }
   const sp = $("sSalePane"); if (sp) sp.style.display = sInMode === "sale" ? "block" : "none";
   const rp = $("sRetPane"); if (rp) rp.style.display = sInMode === "return" ? "block" : "none";
+  if (sInMode === "sale") refreshSalesDateOnOpen(); else refreshReturnDateOnOpen();
   invalidateSalesConfirm();
   invalidateReturnConfirm();
   hideSalesAc();
@@ -4576,13 +4655,26 @@ function renderReturnResult(res) {
   el.classList.add("show");
 }
 
+function returnFormInProgress() {
+  if (Array.isArray(sRetRows) && sRetRows.length) return true;
+  const m = $("sRetMemo");
+  return !!(m && String(m.value || "").trim());
+}
+// 반품입력 탭을 열 때마다 오늘(KST) 날짜로 — 이미 담은 반품/메모가 있으면 폼을 덮지 않는다
+function refreshReturnDateOnOpen() {
+  if (returnFormInProgress()) return;
+  const el = $("sRetDate");
+  if (!el) return;
+  const t = invToday();
+  if (el.value !== t) { el.value = t; saveReturnDraft(); }
+}
+
 function initReturnInput() {
   try {
-    $("sRetDate").value = siToday();
+    $("sRetDate").value = invToday();
     const raw = localStorage.getItem(SR_DRAFT_KEY);
     const saved = raw ? JSON.parse(raw) : null;
     if (saved && typeof saved === "object") {
-      if (saved.date && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date))) $("sRetDate").value = saved.date;
       if (saved.store === "주노몰" || saved.store === "우리가게") sRetStoreVal = saved.store;
       if (saved.memo) $("sRetMemo").value = String(saved.memo);
       if (Array.isArray(saved.rows)) {
@@ -4592,8 +4684,12 @@ function initReturnInput() {
           unit: Math.max(0, Math.round(Number(r.unit) || 0))
         }));
       }
+      // 입력 중이던 반품/메모가 있을 때만 저장된 날짜 유지 (빈 초안의 옛 날짜로 고정되지 않게)
+      if (saved.date && /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date)) && returnFormInProgress()) $("sRetDate").value = saved.date;
+      else if (saved.date && String(saved.date) !== $("sRetDate").value) saveReturnDraft();
     }
   } catch (e) {}
+  if (!$("sRetDate").value) $("sRetDate").value = invToday();
   if (!(Number($("sRetQty").value) >= 1)) $("sRetQty").value = 1;
   renderReturnStore();
   renderReturnQueue();
@@ -4741,6 +4837,7 @@ $("sRetConfirmYes").addEventListener("click", async () => {
     $("sRetSearch").value = "";
     $("sRetQty").value = 1;
     $("sRetUnit").value = "";
+    $("sRetDate").value = invToday();
     hideReturnAc();
     renderReturnStore(); renderReturnQueue(); renderReturnPick(); renderReturnUnitHint();
     saveReturnDraft();
@@ -4779,10 +4876,94 @@ document.addEventListener("click", e => {
   if (e.target && e.target.closest && !e.target.closest("#sRetSearch, #sRetAc")) hideReturnAc();
 });
 
+// ===== 구매입력 품목명 열 너비 조절 =====
+// 테이블 '품목명' 헤더 오른쪽 경계를 좌우로 잡아끌어 열을 넓히고, 너비는 localStorage에 기억한다.
+// 두 번 누르면 기본 너비로 복원. (pointer 이벤트 → PC 마우스·태블릿 터치 모두 동작)
+const PCOL_NAME_KEY = "inv_pcol_name_w";
+const PCOL_NAME_DEFAULT = 300;
+const PCOL_NAME_MIN = 160;
+const PCOL_NAME_MAX = 1200;
+const PCOL_NAME_BASE = 800;   // 품목명 외 나머지 열(고정 폭 합 794px) + 여유
+
+function pcolStoredWidth() {
+  try {
+    const v = Math.round(Number(localStorage.getItem(PCOL_NAME_KEY)));
+    if (v >= PCOL_NAME_MIN && v <= PCOL_NAME_MAX) return v;
+  } catch (e) {}
+  return 0;
+}
+function applyPurchaseNameWidth(w) {
+  const th = $("pNameTh");
+  if (!th || !th.style) return;
+  const tbl = $("pTable");
+  if (w && w >= PCOL_NAME_MIN) {
+    const px = Math.round(Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, w)));
+    th.style.width = px + "px";
+    th.style.minWidth = px + "px";
+    if (tbl && tbl.style) tbl.style.minWidth = (PCOL_NAME_BASE + px) + "px";
+  } else {
+    th.style.width = "";
+    th.style.minWidth = "";
+    if (tbl && tbl.style) tbl.style.minWidth = "";
+  }
+}
+function initPurchaseNameResize() {
+  const th = $("pNameTh");
+  const handle = $("pNameResize");
+  if (!th || !handle || !handle.addEventListener) return;
+  applyPurchaseNameWidth(pcolStoredWidth());
+  if (handle.__pcolBound) return;
+  handle.__pcolBound = true;
+  let drag = null;
+
+  function widthNow() {
+    try {
+      const r = th.getBoundingClientRect ? th.getBoundingClientRect() : null;
+      if (r && r.width > 0) return r.width;
+    } catch (e) {}
+    const cur = parseFloat(th.style && th.style.width);
+    return cur > 0 ? cur : PCOL_NAME_DEFAULT;
+  }
+  function endDrag() {
+    if (!drag) return;
+    const w = Math.round(Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, drag.lastW || drag.startW)));
+    drag = null;
+    try { localStorage.setItem(PCOL_NAME_KEY, String(w)); } catch (e) {}
+    if (handle.classList) handle.classList.remove("active");
+    if (document.body && document.body.classList) document.body.classList.remove("col-resizing");
+  }
+
+  handle.addEventListener("pointerdown", function (e) {
+    if (e && e.pointerType === "mouse" && e.button != null && e.button !== 0) return;
+    if (e && e.preventDefault) e.preventDefault();
+    const x = Number(e && e.clientX) || 0;
+    drag = { startX: x, startW: widthNow(), lastW: 0 };
+    drag.lastW = Math.round(drag.startW);
+    if (handle.classList) handle.classList.add("active");
+    if (document.body && document.body.classList) document.body.classList.add("col-resizing");
+    try { if (handle.setPointerCapture && e && e.pointerId != null) handle.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  handle.addEventListener("dblclick", function () {
+    try { localStorage.removeItem(PCOL_NAME_KEY); } catch (e) {}
+    applyPurchaseNameWidth(0);
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    if (e && e.preventDefault) e.preventDefault();
+    const x = Number(e && e.clientX) || 0;
+    const w = Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, Math.round(drag.startW + (x - drag.startX))));
+    drag.lastW = w;
+    applyPurchaseNameWidth(w);
+  });
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+}
+
 // 최상위 선언(let pRows·purchaseStore 등)이 모두 실행된 뒤에 초기화 — async init()이 동기 실행되는 브라우저에서도 TDZ 오류가 없게
 init();
 try { initSalesInput(); } catch (e) {}
 try { initReturnInput(); } catch (e) {}
+try { initPurchaseNameResize(); } catch (e) {}
 if (location.protocol !== "file:") {
   window.refreshInventoryLive(true);
 }
@@ -5126,8 +5307,9 @@ if (location.protocol !== "file:") {
         const f = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
         if (/^\d{4}-\d{2}-\d{2}$/.test(f)) return f;
       } catch (e) {}
-      const n = new Date();
-      return n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
+      // Intl이 없어도 UTC+9(한국시간)로 계산 — UTC 날짜(아침엔 어제)로 떨어지지 않게
+      const n = new Date(Date.now() + 9 * 3600000);
+      return n.getUTCFullYear() + "-" + String(n.getUTCMonth() + 1).padStart(2, "0") + "-" + String(n.getUTCDate()).padStart(2, "0");
     }
     const TODAY = /^\d{4}-\d{2}-\d{2}$/.test(String(window.__TODAY_OVERRIDE || "")) ? window.__TODAY_OVERRIDE : kstToday();
     let CAL_MAX = TODAY > M.to ? TODAY : M.to;
