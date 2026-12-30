@@ -6292,7 +6292,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     previewedKey: "", dirty: false, sig: "", dup: null, armed: false,
     lastResult: null, armTimer: null,
     mode: "general", stockItems: [], matchRows: [], groups: [], overrides: null,
-    linkNotice: ""
+    dict: null, linkNotice: ""
   };
 
   // ===== 사업체 전환 [주노몰 | 우리가게] — localStorage(cj_cfg_company) 저장 · 기본 주노몰 =====
@@ -6710,6 +6710,118 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return "요청 실패 (HTTP " + (resp && resp.status ? resp.status : "?") + ")";
   }
 
+  // ===== 📚 통합사전 (Apps Script v9 GET action=dict) — 매칭 정확도 보강 =====
+  // 통합사전 = 치환사전 규칙 + 재고매칭표(품목코드·배수·세트)를 한 탭으로 합친 표 (1,015행)
+  //   12열 [출고상품명(키), 출고수량, 재고표 품목명, 품목코드, 차감수량(배수), 현재고수량,
+  //         매칭상태, 비고, 세트ID, 치환규칙수, 치환규칙예시, 치환연결]
+  //   → 차감 로직이 쓰는 매칭표 5열 [피킹명, 재고표품목명, 코드, 배수, 매칭상태] 로 바꿔 쓴다.
+  const DICT_CACHE_KEY = "cj_dict_cache_v1";
+  const DICT_CACHE_MAX = 400000; // localStorage 저장 상한(문자) — 넘으면 캐시 생략
+
+  function cjDictToMatchRows(dictRows) {
+    const out = [];
+    for (const r of (dictRows || [])) {
+      if (!Array.isArray(r) || r.length < 5) continue;
+      let pick, cname, code, multRaw, status;
+      if (r.length >= 12) {
+        pick = str(r[0]).trim(); cname = str(r[2]).trim(); code = str(r[3]).trim(); multRaw = r[4]; status = str(r[6]).trim();
+      } else {
+        pick = str(r[0]).trim(); cname = str(r[1]).trim(); code = str(r[2]).trim(); multRaw = r[3]; status = str(r[4]).trim();
+      }
+      if (!pick || !status) continue; // 비고만 있는 규칙 행 등
+      let mult = 1;
+      if (multRaw !== null && multRaw !== undefined && String(multRaw).trim() !== "") {
+        const mv = Math.floor(Number(multRaw));
+        if (isFinite(mv) && mv >= 1) mult = mv;
+      }
+      out.push([pick, cname, code, mult, status]);
+    }
+    return out;
+  }
+
+  // 통합사전(우선) + 재고매칭표 스냅샷(통합사전에 없는 피킹명만 보완)
+  function cjMergeMatchRows(dictRows, fallbackRows) {
+    if (!dictRows || !dictRows.length) return Array.isArray(fallbackRows) ? fallbackRows : [];
+    const seen = new Set();
+    for (const r of dictRows) { if (r && r[0]) seen.add(cjNormLoose(r[0])); }
+    const out = dictRows.slice();
+    for (const r of (fallbackRows || [])) {
+      if (!Array.isArray(r) || r.length < 5) continue;
+      const a = str(r[0]).trim();
+      if (!a || !str(r[4]).trim()) continue;
+      if (!seen.has(cjNormLoose(a))) out.push(r);
+    }
+    return out;
+  }
+
+  function cjReadDictCache() {
+    try {
+      const raw = localStorage.getItem(DICT_CACHE_KEY);
+      const o = raw ? JSON.parse(raw) : null;
+      if (o && typeof o === "object" && Array.isArray(o.rows) && o.rows.length) return o;
+    } catch (e) {}
+    return null;
+  }
+  function cjDictHash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+    return String(h >>> 0);
+  }
+  function cjWriteDictCache(rows, at, count) {
+    if (!Array.isArray(rows) || !rows.length) return false;
+    try {
+      const json = JSON.stringify(rows);
+      if (json.length > DICT_CACHE_MAX) return false;
+      const sig = json.length + ":" + cjDictHash(json);
+      const prev = cjReadDictCache();
+      if (prev && prev.sig === sig) return true; // 내용이 같으면 다시 쓰지 않음
+      localStorage.setItem(DICT_CACHE_KEY, JSON.stringify({ v: 1, sig: sig, at: at || cjDeductStamp(), count: count || rows.length, rows: rows }));
+      return true;
+    } catch (e) { return false; }
+  }
+  // 시트에 저장된 연결을 매칭행 배열(로컬 캐시·현재 세션)에도 반영 — 다음 차감 때 시트와 같은 결과
+  function cjUpsertDictRows(rows, pickName, comps, status) {
+    const key = cjNormLoose(pickName);
+    const out = [];
+    for (const r of (rows || [])) {
+      if (Array.isArray(r) && cjNormLoose(r[0]) === key) continue;
+      out.push(r);
+    }
+    const st = status || (comps.length > 1 ? "확정(세트)" : "확정");
+    for (const c of comps) {
+      out.push([String(pickName || "").trim(), String(c.targetName || "").trim(), String(c.code || "").trim(), Math.max(1, Math.floor(Number(c.mult) || 1)), st]);
+    }
+    return out;
+  }
+
+  // PC용 HTML · GitHub Pages: Apps Script v9 GET ?action=dict 직행
+  async function cjFetchDictDirect(cfg) {
+    if (!cfg.token) return { ok: false, reason: "no_token" };
+    let resp = null, d = null;
+    try {
+      resp = await fetch(cfg.url + "?token=" + encodeURIComponent(cfg.token) + "&action=dict", { cache: "no-store" });
+      try { d = await resp.json(); } catch (e) { d = null; }
+    } catch (e) { return { ok: false, reason: "network" }; }
+    if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+    if (!d || !d.ok) return { ok: false, reason: (d && (d.error || d.message)) || ("http_" + (resp && resp.status ? resp.status : "?")) };
+    const rows = cjDictToMatchRows(d.rows || []);
+    if (!rows.length) return { ok: false, reason: "empty" };
+    return { ok: true, rows: rows, count: rows.length, version: str(d.version || ""), at: cjDeductStamp() };
+  }
+
+  // 미니앱: 백엔드 api/dict (Apps Script v9 action=dict 읽기 전용 중계 · 5분 캐시)
+  async function cjFetchDictApi() {
+    try {
+      const resp = await fetch("api/dict", { cache: "no-store" });
+      let d = null;
+      try { d = await resp.json(); } catch (e) { d = null; }
+      if (!d || !d.ok) return { ok: false, reason: (d && (d.error || d.message)) || ("http_" + (resp && resp.status ? resp.status : "?")) };
+      const rows = cjDictToMatchRows(d.rows || []);
+      if (!rows.length) return { ok: false, reason: "empty" };
+      return { ok: true, rows: rows, count: rows.length, version: str(d.version || ""), at: str(d.at || cjDeductStamp()) };
+    } catch (e) { return { ok: false, reason: "network" }; }
+  }
+
   async function cjFetchStockAndMatch() {
     const cfg = cjDirectCfg();
     if (cfg) {
@@ -6717,7 +6829,11 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: "재고 차감은 인증값을 입력하면 쓸 수 있어요." });
         throw new Error("인증값을 먼저 입력해 주세요.");
       }
-      const resp = await fetch(cfg.url + "?token=" + encodeURIComponent(cfg.token) + "&action=all", { cache: "no-store" });
+      const both = await Promise.all([
+        fetch(cfg.url + "?token=" + encodeURIComponent(cfg.token) + "&action=all", { cache: "no-store" }),
+        cjFetchDictDirect(cfg)
+      ]);
+      const resp = both[0], dr = both[1];
       let d = null;
       try { d = await resp.json(); } catch (e) { d = null; }
       if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
@@ -6725,22 +6841,57 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       const items = (d.items || []).map(r => [str(r[0]).trim(), str(r[2]).trim(), Number(r[3] || 0), str(r[9] != null ? r[9] : "").trim(), str(r[1] != null ? r[1] : "").trim()]);
       const match = (typeof window !== "undefined" && Array.isArray(window.__CJ_MATCH_SNAPSHOT)) ? window.__CJ_MATCH_SNAPSHOT : [];
       if (!match.length) throw new Error("재고매칭표 데이터가 없어요. PC용 HTML을 최신으로 다시 받아 주세요.");
-      return { items, match, matchAt: str(window.__CJ_MATCH_AT || ""), version: str(d.version || "") };
+      // 📚 통합사전(실시간) → 실패하면 localStorage 캐시 → 그래도 없으면 재고매칭표 스냅샷 그대로
+      let dict = null, merged = match;
+      if (dr && dr.ok) {
+        cjWriteDictCache(dr.rows, dr.at, dr.count);
+        dict = { source: "live", count: dr.count, at: dr.at };
+        merged = cjMergeMatchRows(dr.rows, match);
+      } else {
+        const cache = cjReadDictCache();
+        if (cache) {
+          dict = { source: "cache", count: cache.count || cache.rows.length, at: cache.at || "", reason: (dr && dr.reason) || "" };
+          merged = cjMergeMatchRows(cache.rows, match);
+        } else {
+          dict = { source: "none", count: 0, at: "", reason: (dr && dr.reason) || "" };
+        }
+      }
+      return { items, match: merged, matchAt: str(window.__CJ_MATCH_AT || ""), version: str(d.version || ""), dict: dict };
     }
-    let a = null, b = null;
+    // 미니앱: 현재고 + 통합사전(api/dict) 동시 호출 → 통합사전이 안 되면 기존 api/match, 그다음 localStorage 캐시
+    let a = null, dr = null;
     try {
       const rs = await Promise.all([
         fetch("api/stock", { cache: "no-store" }),
-        fetch("api/match", { cache: "no-store" })
+        cjFetchDictApi()
       ]);
       try { a = await rs[0].json(); } catch (e) { a = null; }
-      try { b = await rs[1].json(); } catch (e) { b = null; }
+      dr = rs[1];
     } catch (e) {
       throw new Error("재고 정보를 불러오지 못했어요. 보기 전용 링크에서는 차감이 막혀 있어요 — 폰 앱이나 PC용 HTML에서 눌러 주세요.");
     }
     if (!a || !a.ok) throw new Error((a && a.error) ? ("재고표: " + a.error) : "재고표를 불러오지 못했어요");
-    if (!b || !b.ok) throw new Error((b && b.error) ? ("매칭표: " + b.error) : "재고매칭표를 불러오지 못했어요");
-    return { items: a.items || [], match: b.rows || [], matchAt: str(b.at || a.at || ""), version: str(a.version || "") };
+    const matchAt = str(a.at || "");
+    if (dr && dr.ok) {
+      cjWriteDictCache(dr.rows, dr.at, dr.count);
+      return { items: a.items || [], match: dr.rows, matchAt: matchAt, version: str(a.version || ""),
+               dict: { source: "live", count: dr.count, at: dr.at } };
+    }
+    let b = null;
+    try {
+      const rb = await fetch("api/match", { cache: "no-store" });
+      try { b = await rb.json(); } catch (e) { b = null; }
+    } catch (e) { b = null; }
+    if (b && b.ok) {
+      return { items: a.items || [], match: b.rows || [], matchAt: str(b.at || matchAt), version: str(a.version || ""),
+               dict: { source: "match", count: 0, at: "", reason: (dr && dr.reason) || "" } };
+    }
+    const cache = cjReadDictCache();
+    if (cache) {
+      return { items: a.items || [], match: cache.rows, matchAt: matchAt, version: str(a.version || ""),
+               dict: { source: "cache", count: cache.count || cache.rows.length, at: cache.at || "", reason: (dr && dr.reason) || "" } };
+    }
+    throw new Error((b && b.error) ? ("매칭표: " + b.error) : "재고매칭표를 불러오지 못했어요");
   }
 
   async function cjCallDeduct(payload) {
@@ -6812,6 +6963,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     deductUI.lastResult = null;
     deductUI.previewedKey = "";
     deductUI.sig = "";
+    deductUI.dict = null;
+    deductUI.matchAt = "";
     deductUI.phase = "loading";
     if (linkUI.open) { linkUI.open = false; if (linkModal) linkModal.hidden = true; }
     deductUI.meta = {
@@ -6836,6 +6989,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       deductUI.rows = rows;
       deductUI.matchAt = data.matchAt || "";
       deductUI.version = data.version || "";
+      deductUI.dict = data.dict || null;
       deductUI.phase = "preview";
       cjPickDefaultSelection(rows);
       deductUI.busy = false;
@@ -7393,8 +7547,24 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (noteEl) noteEl.textContent = linkUI.busy
       ? "저장 중…"
       : (linkUI.comps.length
-        ? "연결하면 재고매칭표 기준으로 저장하고 차감 대상에 바로 반영해요."
+        ? "연결하면 통합사전(재고매칭표)에 저장하고 차감 대상에 바로 반영해요."
         : "품목을 선택하면 저장할 수 있어요.");
+  }
+
+  // saveMatch 실패 코드 → 사용자에게 쉬운 이유
+  function cjSaveMatchWhy(res) {
+    const code = str(res && (res.errorCode || res.error || res.reason)).trim();
+    if (!code) return "";
+    if (code === "invalid_code" || code === "unknown_code") return "현재고에 없는 품목코드";
+    if (code === "missing_code" || code === "empty_components" || code === "bad_component") return "품목코드 없음";
+    if (code === "duplicate_code") return "같은 품목이 두 번 들어 있음";
+    if (code === "invalid_mult" || code === "too_many_components") return "배수·세트 구성 확인 필요";
+    if (code === "empty_pickingName" || code === "pickingName_too_long" || code === "invalid_pickingName" || code === "invalid_status" || code === "invalid_qty") return "보낸 값 확인 필요";
+    if (code === "unauthorized" || code === "no_token") return "인증값 확인 필요";
+    if (code === "dict_sheet_not_found") return "통합사전 탭을 찾지 못함";
+    if (code === "timeout" || code === "timeout_unknown") return "응답 시간 초과";
+    if (code === "network" || code === "upstream_error" || code === "bad_response" || code === "appsscript_failed") return "네트워크 오류";
+    return String(code).slice(0, 40);
   }
 
   async function cjCallSaveMatch(pickName, comps) {
@@ -7409,22 +7579,23 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (comps.length > 1) body.components = comps;
     const cfg = cjDirectCfg();
     if (cfg) {
-      // PC용 HTML · GitHub Pages: 백엔드가 없어 Apps Script(action:"saveMatch") 직행 — v8 은 unknown_action(무해)
+      // PC용 HTML · GitHub Pages: 백엔드가 없어 Apps Script action:"saveMatch"(v9 통합사전) 직행
       if (!cfg.token) return { ok: true, sheetSaved: false, localOnly: true, reason: "no_token" };
+      let resp = null, d = null;
       try {
-        const resp = await fetch(cfg.url, {
+        resp = await fetch(cfg.url, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(Object.assign({ token: cfg.token, action: "saveMatch" }, body))
         });
-        let d = null;
         try { d = await resp.json(); } catch (e) { d = null; }
-        if (d && d.ok) return d;
-        if (d && d.error === "unknown_action") return { ok: true, sheetSaved: false, localOnly: true, reason: "v8" };
-        return { ok: true, sheetSaved: false, localOnly: true, reason: (d && d.error) || "error" };
       } catch (e) {
-        return { ok: true, sheetSaved: false, localOnly: true, reason: "network" };
+        return { ok: false, sheetSaved: false, localOnly: true, reason: "network", error: "network" };
       }
+      if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      if (d && d.ok) return d;
+      if (d && d.error === "unknown_action") return { ok: true, sheetSaved: false, localOnly: true, reason: "v8" };
+      return { ok: false, sheetSaved: false, localOnly: true, reason: (d && d.error) || "error", error: (d && (d.error || d.message)) || ("http_" + (resp && resp.status ? resp.status : "?")), errorCode: d && d.errorCode };
     }
     try {
       const resp = await fetch("api/save-match", {
@@ -7437,7 +7608,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (!d) return { ok: false, sheetSaved: false, localOnly: true, error: "bad_response" };
       return d;
     } catch (e) {
-      return { ok: false, sheetSaved: false, localOnly: true, error: String((e && e.message) || e) };
+      return { ok: false, sheetSaved: false, localOnly: true, reason: "network", error: "network", message: String((e && e.message) || e) };
     }
   }
 
@@ -7452,23 +7623,42 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     cjRenderLinkSelected();
     // 1) 이 브라우저에 즉시 저장 (새로고침해도 유지)
     cjSetOverride(linkUI.pickName, comps, "local");
-    // 2) 재고매칭표 시트 자동 저장 시도 (미니앱 백엔드 / Apps Script v9 saveMatch)
+    // 2) 통합사전 시트 자동 저장 (미니앱 백엔드 / Apps Script v9 saveMatch)
     let res = null;
     try { res = await cjCallSaveMatch(linkUI.pickName, comps); } catch (e) { res = { ok: false, sheetSaved: false, localOnly: true, error: String((e && e.message) || e) }; }
     let sheetState = "local";
     let msg = "";
     if (res && res.ok) {
-      if (res.alreadyExists) { sheetState = "exists"; msg = "이미 재고매칭표에 같은 연결이 있어요 — 새 행은 추가하지 않았어요."; }
-      else if (res.sheetSaved) { sheetState = "saved"; msg = "재고매칭표 시트에 저장했어요."; }
-      else {
+      if (res.alreadyExists) {
+        sheetState = "exists";
+        msg = "이미 통합사전에 등록돼 있어요";
+      } else if (res.sheetSaved) {
+        sheetState = "saved";
+        msg = "통합사전 시트에 저장됐어요!" + (res.setId ? " (" + res.setId + " 세트)" : "");
+      } else if (res.reason === "v8") {
         sheetState = "local";
-        msg = res.message || ("이 브라우저에 저장했어요." + ((res.reason === "v8" || res.reason === "static") ? " 재고매칭표 시트 자동 저장은 Apps Script v9 배포 후 켜져요." : ""));
+        msg = "이 브라우저에 저장했어요. 통합사전 시트 자동 저장은 Apps Script v9 배포 후 켜져요.";
+      } else if (res.reason === "no_token") {
+        sheetState = "local";
+        msg = "브라우저에만 저장됐어요 (시트 저장 실패 — 인증값을 입력해 주세요)";
+      } else {
+        sheetState = "local";
+        const why = cjSaveMatchWhy(res);
+        msg = "브라우저에만 저장됐어요 (시트 저장 실패" + (why ? " — " + why : "") + ")";
       }
     } else {
       sheetState = "local";
-      msg = "이 브라우저에 저장했어요. (시트 저장 실패: " + String((res && (res.message || res.error)) || "unknown").slice(0, 80) + ")";
+      const why = cjSaveMatchWhy(res);
+      msg = "브라우저에만 저장됐어요 (시트 저장 실패" + (why ? " — " + why : "") + ")";
     }
     cjSetOverride(linkUI.pickName, comps, sheetState);
+    if (sheetState === "saved" || sheetState === "exists") {
+      // 시트에 확정된 연결을 로컬 캐시·현재 세션 매칭행에도 반영 → 다음 차감도 시트와 같은 결과
+      const st = str(res && res.status).trim() || (comps.length > 1 ? "확정(세트)" : "확정");
+      const cache = cjReadDictCache();
+      if (cache) cjWriteDictCache(cjUpsertDictRows(cache.rows, linkUI.pickName, comps, st), cjDeductStamp(), 0);
+      if (deductUI.matchRows && deductUI.matchRows.length) deductUI.matchRows = cjUpsertDictRows(deductUI.matchRows, linkUI.pickName, comps, st);
+    }
     linkUI.busy = false;
     linkUI.open = false;
     if (linkModal) linkModal.hidden = true;
@@ -7477,7 +7667,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     deductUI.armed = false;
     deductUI.linkNotice = "🔗 '" + linkUI.pickName + "' → " + comps.map(c => c.targetName + (c.mult > 1 ? " ×" + c.mult : "")).join(" + ") + " 연결 · " + msg;
     cjRenderDeductModal();
-    showNotice("🔗 연결 저장: " + linkUI.pickName + " → " + comps.map(c => c.targetName).join(" + ") + " · " + msg, sheetState === "saved" ? "ok" : "warn");
+    showNotice("🔗 연결 저장: " + linkUI.pickName + " → " + comps.map(c => c.targetName).join(" + ") + " · " + msg, sheetState === "saved" || sheetState === "exists" ? "ok" : "warn");
   }
 
   function cjUnlinkRow(rowId) {
@@ -7489,7 +7679,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     cjRebuildRowsWithOverrides();
     deductUI.armed = false;
     deductUI.linkNotice = (prev && prev.sheet === "saved")
-      ? "연결 해제됨 — 이 브라우저 저장은 지웠어요. 재고매칭표 시트에 저장된 행은 시트에서 직접 지워 주세요."
+      ? "연결 해제됨 — 이 브라우저 저장은 지웠어요. 통합사전 시트에 저장된 행은 시트에서 직접 지워 주세요."
       : "연결 해제됨 — 원래 매칭 상태로 되돌렸어요.";
     cjRenderDeductModal();
   }
@@ -7543,12 +7733,14 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (deductUI.meta.marketSummary) subParts.push(deductUI.meta.marketSummary);
       subParts.push("송장 " + shipments.length + "장");
     }
-    if (deductUI.matchAt) subParts.push("재고매칭표 " + String(deductUI.matchAt).slice(0, 10) + " 기준");
+    if (deductUI.dict && deductUI.dict.source === "live") subParts.push("통합사전 " + cjFmt(deductUI.dict.count) + "행");
+    else if (deductUI.dict && deductUI.dict.source === "cache") subParts.push("통합사전 캐시 " + cjFmt(deductUI.dict.count) + "행");
+    else if (deductUI.matchAt) subParts.push("재고매칭표 " + String(deductUI.matchAt).slice(0, 10) + " 기준");
     if (deductSubEl) deductSubEl.textContent = subParts.join(" · ");
     if (deductTitleEl) deductTitleEl.textContent = cjDeductTitleText();
 
     if (deductUI.phase === "loading") {
-      if (deductBodyEl) deductBodyEl.innerHTML = '<div class="dm-loading"><span class="dm-spin"></span>재고표 · 재고매칭표를 불러오는 중…</div>';
+      if (deductBodyEl) deductBodyEl.innerHTML = '<div class="dm-loading"><span class="dm-spin"></span>재고표 · 통합사전을 불러오는 중…</div>';
       if (deductFootEl) deductFootEl.innerHTML = "";
       return;
     }
@@ -7609,7 +7801,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     }
     if (exc.length) {
       parts.push('<div class="dm-sec-title" style="margin-top:6px;"><span style="font-size:13.5px;font-weight:800;color:var(--text);">제외 · 확인 필요</span><span>' + exc.length + "종</span></div>");
-      parts.push('<div class="dm-subhint">체크하면 차감 대상에 포함돼요. (기본 제외 · 재고매칭표 상태와 현재고 기준)</div>');
+      parts.push('<div class="dm-subhint">체크하면 차감 대상에 포함돼요. (기본 제외 · 통합사전 매칭 상태와 현재고 기준)</div>');
       parts.push('<div class="dm-list">' + exc.map(cjDeductRowHtml).join("") + "</div>");
     }
     if (deductBodyEl) deductBodyEl.innerHTML = parts.join("");
