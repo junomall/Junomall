@@ -2523,8 +2523,8 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
       return;
     }
     var info = deductLocation();
-    if (info.mode !== "http" && info.mode !== "file") { setLiveUi("off", "저장된 재고"); return; }
-    if (info.mode === "http" && isViewOnlyPath(info.path)) {
+    if (info.mode !== "http" && info.mode !== "app" && info.mode !== "file") { setLiveUi("off", "저장된 재고"); return; }
+    if ((info.mode === "http" || info.mode === "app") && isViewOnlyPath(info.path)) {
       setLiveUi("off", "저장된 재고");
       if (!silent) showToast(LIVE_VIEW_ONLY_MSG);
       return;
@@ -2539,7 +2539,7 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
       directLiveStock(info, silent);
       return;
     }
-    // 폰 미니앱(http): Flask 백엔드 api/stock → {코드: 수량}
+    // 폰 미니앱(http · 앱 내부 스킴 app): Flask 백엔드 api/stock → {코드: 수량}
     callJson("api/stock", { method: "GET", cache: "no-store" }, function (err, data) {
       finishLiveStock(info, "api", silent, err, data);
     });
@@ -3984,14 +3984,16 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
 
   function deductLocation() {
     try {
-      if (typeof location === "undefined" || !location) return { mode: "none", path: "" };
+      if (typeof location === "undefined" || !location) return { mode: "app", path: "" };
       var proto = String(location.protocol || "").toLowerCase();
       var path = String(location.pathname || "");
       if (proto === "file:") return { mode: "file", path: path };
       if ((proto === "http:" || proto === "https:") && /(^|\.)github\.io$/i.test(String(location.hostname || ""))) return { mode: "file", path: path };
       if (proto === "http:" || proto === "https:") return { mode: "http", path: path };
-      return { mode: "none", path: path };
-    } catch (e) { return { mode: "none", path: "" }; }
+      // 피클 앱 미니앱 웹뷰는 http(s)·file 이 아닌 앱 내부 스킴(예: pickle:)으로 페이지를 띄운다.
+      // 이때도 페이지 자체 백엔드(api/...)가 붙어 있으므로 http(미니앱)와 똑같이 취급한다.
+      return { mode: "app", path: path };
+    } catch (e) { return { mode: "app", path: "" }; }
   }
 
   function isViewOnlyPath(path) {
@@ -4358,7 +4360,7 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
     if (deduct.busy) return;
     var info = deductLocation();
     if (info.mode === "file") { openDeductBox(); return; }
-    if (info.mode !== "http") { $("deductBox").hidden = true; showDeductMsg(VIEW_ONLY_MSG, false); return; }
+    if (info.mode !== "http" && info.mode !== "app") { $("deductBox").hidden = true; showDeductMsg(VIEW_ONLY_MSG, false); return; }
     if (isViewOnlyPath(info.path)) { $("deductBox").hidden = true; showDeductMsg(VIEW_ONLY_MSG, false); return; }
     // 폰 미니앱인지 확인: 보기 전용 링크에서는 api/... 가 닿지 않는다
     showDeductMsg("차감 준비 확인 중…", true);
@@ -4467,7 +4469,7 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(body)
       }, done);
-    } else if (info.mode === "http") {
+    } else if (info.mode === "http" || info.mode === "app") {
       callJson("api/deduct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
