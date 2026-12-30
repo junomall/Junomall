@@ -1602,8 +1602,6 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
         </div>
       </div>
       <div class="dict-store-note" id="dictStoreNote" hidden></div>
-      <div class="dict-store-note" id="dictStoreNote" hidden></div>
-      <div class="dict-store-note" id="dictStoreNote" hidden></div>
       <div class="dict-toolbar">
         <div class="dict-tabs" role="tablist" aria-label="마켓 선택">
           <button class="dict-tab active" id="dictMktNaver" type="button" role="tab" aria-selected="true">네이버</button>
@@ -1967,7 +1965,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         },
         {
           "match": "지포 아머 헤비 하이퍼 폴리쉬 브라스 ZIPPO 169 ARMOR HEAVY High Polish Brass",
-          "replace": "ZIPPO 169 ARMOR HEAVY High Polish Brass"
+          "replace": "지포 169 ARMOR HEAVY High Polish Brass"
         },
         {
           "match": "CONDOR Tactical Mesh Cap 콘도르 텍티컬 메쉬 캡 멀티캠",
@@ -2657,7 +2655,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         },
         {
           "match": "지포 ZIPPO",
-          "replace": "ZIPPO"
+          "replace": "지포"
         },
         {
           "match": "와이드마우스 서스테인",
@@ -4309,7 +4307,26 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return withCoupangCap(kept.join(" "));
   }
 
+  // 2026-12-30 영구 규칙(준호님): 'ZIPPO 지포' · '지포 ZIPPO' · '지포 지포' · '지포라이터 지포' 처럼
+  // 영문(ZIPPO)/한글(지포) 브랜드 표기가 겹치면 표시 단어를 단일 '지포'로 통일한다 (전 마켓 · 주노몰 · 우리가게 공통).
+  //  재고 코드·모델번호·SKU(예: ZIPPO-FLINT, 204, 169 ARMOR)는 건드리지 않고 ZIPPO/지포 단어만 정리한다.
+  function cjUnifyZippoBrand(text) {
+    let s = str(text);
+    if (!s) return "";
+    // 1) 영문 ZIPPO (대소문자 무관, 단어 경계) → 지포 (ZIPPO-FLINT·ZIPPO_204 같은 코드/SKU 문자열은 그대로 둔다)
+    s = s.replace(/(^|[^A-Za-z0-9_-])ZIPPO(?=$|[^A-Za-z0-9_-])/gi, "$1지포");
+    // 2) 연속된 지포 계열(지포 / 지포라이터 / 지포 라이터, 대괄호·괄호로 감싼 표기 포함) → 단일 지포
+    const Z = "[\\[\\(]?지포(?:\\s*라이터)?[\\]\\)]?";
+    s = s.replace(new RegExp("(?:" + Z + ")(?:\\s*" + Z + ")+", "g"), "지포");
+    // 3) 공백 정리
+    return s.replace(/\s+/g, " ").trim();
+  }
+
   function normalizeProductName(name, marketKey = "naver") {
+    return cjUnifyZippoBrand(normalizeProductNameInner(name, marketKey));
+  }
+
+  function normalizeProductNameInner(name, marketKey = "naver") {
     const raw = str(name).replace(/\s+/g, " ").trim();
     if (!raw) return "";
     const rules = cjRulesFor("product", marketKey);
@@ -4557,7 +4574,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         let label;
         if (isAddonKeyProductName(info.cleanKey, info.cleanVal)) {
           const baseKey = str(info.cleanKey).replace(/\s*\([^()]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
-          label = `${normalizeProductName(baseKey, marketKey)} ${normalizeProductName(info.cleanVal, marketKey)}`.replace(/\s+/g, " ").trim();
+          label = cjUnifyZippoBrand(`${normalizeProductName(baseKey, marketKey)} ${normalizeProductName(info.cleanVal, marketKey)}`.replace(/\s+/g, " ").trim());
         } else {
           label = normalizeProductName(info.cleanVal || it.productName, marketKey);
         }
