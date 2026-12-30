@@ -709,7 +709,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
   display: none;
   background: var(--ground);
 }
-.item-group.open .sub-rows { display: block; }
+.item-group.open > .sub-rows { display: block; }
 .sub-row {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr) 54px 74px 86px;
@@ -1245,6 +1245,21 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
 .item-row.sales-total-row .col-code { font-family: inherit; color: var(--text); font-size: 12px; font-weight: 800; }
 .item-row.sales-total-row .item-name { font-size: 13px; font-weight: 800; }
 .item-row.sales-total-row .col-num { font-weight: 800; }
+/* 판매현황 — 품목명 묶음(단가별 코드 합산) · 누르면 코드별 줄 펼침 */
+.item-row.sales-name-row .item-name { font-weight: 700; }
+.sales-code-rows { background: var(--ground); }
+.sales-code-rows > .item-group { border-bottom: 1px solid var(--card); }
+.sales-code-rows > .item-group:last-child { border-bottom: 0; }
+.sales-code-rows > .item-group > .item-row { padding-left: 22px; background: transparent; }
+.sales-code-rows > .item-group > .item-row:hover,
+.sales-code-rows > .item-group > .item-row.expanded { background: var(--fill); }
+.sales-code-rows .sub-row.sales-ch-row { padding-left: 30px; }
+.sales-code-rows .sub-row.sales-entry-row { padding-left: 38px; }
+@media (max-width: 560px) {
+  .sales-code-rows > .item-group > .item-row { padding-left: 16px; }
+  .sales-code-rows .sub-row.sales-ch-row { padding-left: 16px; }
+  .sales-code-rows .sub-row.sales-entry-row { padding-left: 24px; }
+}
 /* ===== 구매현황 입고 수정 버튼 · 수정 시트 (v5) ===== */
 .s-grid .s-head .s-act { text-align: right; }
 .s-grid .s-row .s-act-btn {
@@ -5571,6 +5586,59 @@ if (location.protocol !== "file:") {
       return out;
     }
 
+    // 품목명 기준 묶음 — 단가별로 코드가 갈라진 같은 품목명(예: 울트라브리드 블랙 UTRBRD-BLK-10100/10300/10400…)을
+    //  1줄 합계로 묶고, 누르면 아래에 기존 코드별 줄(→ 채널별 줄)이 펼쳐진다.
+    //  코드가 1개뿐인 품목명은 children 1개짜리 묶음이 되어 예전과 똑같이 그려진다.
+    function buildSalesNameGroups(list, isDay) {
+      const codeGroups = buildSalesGroups(list, isDay);
+      const map = new Map();
+      const out = [];
+      for (let i = 0; i < codeGroups.length; i++) {
+        const g = codeGroups[i];
+        const nm = String(g.name == null ? "" : g.name).replace(/\s+/g, " ").trim();
+        const key = (isDay ? g.date + "|" : "") + "NM|" + (nm || ("#" + g.code));
+        let p = map.get(key);
+        if (!p) {
+          p = { key: key, date: g.date, name: nm || g.name, brand: g.brand, code: "", codes: [],
+                qty: 0, amt: 0, n: 0, units: [], children: [], dates: [], _seenDates: {},
+                multiCode: false, unitMin: 0, unitMax: 0, unitKinds: 0 };
+          map.set(key, p);
+          out.push(p);
+        }
+        p.qty += g.qty;
+        p.amt += g.amt;
+        p.n += g.n;
+        for (let k = 0; k < g.units.length; k++) p.units.push(g.units[k]);
+        for (let k = 0; k < g.dates.length; k++) {
+          const d = g.dates[k];
+          if (p._seenDates[d] === undefined) { p._seenDates[d] = 1; p.dates.push(d); }
+        }
+        p.children.push(g);
+      }
+      out.forEach(p => {
+        p.dates.sort();
+        // 코드별 줄: 금액 큰 순 → 수량 큰 순 → 코드순
+        p.children.sort((a, b) => (b.amt - a.amt) || (b.qty - a.qty) || String(a.code).localeCompare(String(b.code), "ko", { numeric: true }));
+        p.codes = p.children.map(c => c.code).filter(Boolean);
+        p.code = p.codes.slice().sort((a, b) => String(a).localeCompare(String(b), "ko", { numeric: true }))[0] || "";
+        p.multiCode = p.children.length > 1;
+        p.unit = mergedUnitOf(p);
+        let uMin = null, uMax = null;
+        const kinds = {};
+        for (let k = 0; k < p.units.length; k++) {
+          const u = Number(p.units[k]) || 0;
+          if (uMin === null || u < uMin) uMin = u;
+          if (uMax === null || u > uMax) uMax = u;
+          kinds[u] = 1;
+        }
+        p.unitMin = uMin === null ? 0 : uMin;
+        p.unitMax = uMax === null ? 0 : uMax;
+        p.unitKinds = Object.keys(kinds).length;
+        delete p._seenDates;
+      });
+      return out;
+    }
+
     // 브랜드가 없거나 '기타/미지정'인 품목은 맨 아래 한 묶음으로
     function brandKeyOf(b) {
       const s = String(b == null ? "" : b).trim();
@@ -5700,6 +5768,34 @@ if (location.protocol !== "file:") {
       );
     }
 
+    // 품목명 묶음 줄 — 코드가 2개 이상일 때만 1줄 합계 + 누르면 코드별 줄이 아래로 펼쳐진다
+    function salesNameGroupHtml(p, isDay) {
+      if (!p.multiCode) return salesRowHtml(p.children[0], isDay);
+      const isOpen = expanded.has(p.key);
+      const negQ = p.qty < 0 ? " neg" : "";
+      const negA = p.amt < 0 ? " neg" : "";
+      const tags = [];
+      tags.push('<span class="tag gray">' + esc(brandLabelOf(p.brand)) + '</span>');
+      if (p.n > 1) tags.push('<span class="tag gray" title="' + esc(fmt(p.n) + "건 합산") + '">' + fmt(p.n) + '건</span>');
+      if (p.unitKinds > 1) tags.push('<span class="tag blue" title="' + esc("단가 " + fmt(p.unitMin) + "원 ~ " + fmt(p.unitMax) + "원 · " + fmt(p.unitKinds) + "가지") + '">' + esc("단가 " + fmt(p.unitMin) + "~" + fmt(p.unitMax) + "원") + '</span>');
+      const codeLabel = p.codes.length ? "코드 " + fmt(p.codes.length) + "개" : "단가 " + fmt(p.unitKinds) + "가지";
+      return (
+        '<div class="item-group sales-name-group' + (isOpen ? ' open' : '') + '">' +
+          '<button class="item-row sales-name-row' + (isOpen ? ' expanded' : '') + '" type="button" data-key="' + esc(p.key) + '" data-multi="1" data-name-group="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+            '<div class="col-code" title="' + esc(p.codes.join(", ")) + '">' + esc(codeLabel) + '</div>' +
+            '<div class="row-main">' +
+              '<div class="item-name">' + esc(p.name) + '<span class="caret">' + (isOpen ? '▾' : '▸') + '</span></div>' +
+              '<div class="item-sub">' + tags.join("") + '</div>' +
+            '</div>' +
+            '<div class="col-num qty' + negQ + '">' + fmt(p.qty) + '<span class="u">개</span></div>' +
+            '<div class="col-num price">' + fmt(p.unit) + '<span class="u">원</span></div>' +
+            '<div class="col-num amt' + negA + '">' + fmt(p.amt) + '</div>' +
+          '</button>' +
+          '<div class="sub-rows sales-code-rows">' + p.children.map(c => salesRowHtml(c, isDay)).join("") + '</div>' +
+        '</div>'
+      );
+    }
+
     function salesTotalHtml(rows, groupsCount) {
       if (!rows.length) return "";
       let tq = 0, ta = 0;
@@ -5737,7 +5833,8 @@ if (location.protocol !== "file:") {
     }
 
     function renderSalesList(rows, isDay, q, pre, emptyHtml) {
-      const groups = sortSalesGroups(buildSalesGroups(rows, isDay));
+      // 품목명 기준으로 묶는다 — 단가별 코드가 달라도 같은 품목명은 1줄 합계(누르면 코드별 줄 펼침)
+      const groups = sortSalesGroups(buildSalesNameGroups(rows, isDay));
       const slice = groups.slice(0, state.show);
       $(p + "ListMeta").textContent = pre + (q ? '"' + q + '" · ' : "") + fmt(groups.length) + "품목 · " + fmt(rows.length) + "건";
       const more = $(p + "More");
@@ -5748,7 +5845,7 @@ if (location.protocol !== "file:") {
         return;
       }
       $list.innerHTML = salesHeadHtml() +
-        slice.map(g => salesRowHtml(g, isDay)).join("") +
+        slice.map(g => salesNameGroupHtml(g, isDay)).join("") +
         salesTotalHtml(rows, groups.length);
       const rem = groups.length - slice.length;
       if (rem > 0) {
@@ -6487,7 +6584,8 @@ if (location.protocol !== "file:") {
     }
 
     return { render: render, applyData: applyData, state: state, expanded: expanded, exportExcel: exportExcel, filteredRows: filteredRows,
-      buildSalesGroups: groupBrand ? buildSalesGroups : null, aggregate: aggregate, channelInfo: channelInfo };
+      buildSalesGroups: groupBrand ? buildSalesGroups : null, buildSalesNameGroups: groupBrand ? buildSalesNameGroups : null,
+      aggregate: aggregate, channelInfo: channelInfo };
   }
 
   const SD = window.SALES_DATA;
