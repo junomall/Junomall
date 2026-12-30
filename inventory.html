@@ -1192,9 +1192,14 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
 .ch-pill.juno { background: var(--fill); color: var(--quiet); }
 .ch-pill.woori { background: var(--amber-bg); color: var(--amber); }
 .ch-pill.etc { background: var(--fill); color: var(--faint); }
+.ch-pill.direct { background: #E6F4EA; color: #137333; }
+.tag.direct { background: #E6F4EA; color: #137333; }
+.tag.rg { background: var(--blue-bg); color: var(--blue); }
+.store-seg.kind-seg { margin-top: -2px; }
+.s-kind-split { color: var(--quiet); font-weight: 600; }
 @media (max-width: 560px) {
-  .sales-ch-row .sub-code { font-size: 10px; }
-  .sales-ch-row .ch-pill { font-size: 9px; padding: 1px 4px; }
+  .sales-ch-row .sub-code { font-size: 10px; white-space: normal; }
+  .sales-ch-row .ch-pill { font-size: 9px; padding: 1px 4px; white-space: normal; word-break: keep-all; line-height: 1.25; }
 }
 /* 판매현황 채널 줄 ✏️ 수정 버튼 + 펼친 개별 내역 (v7 editHistory) */
 .sub-row.sales-ch-row { grid-template-columns: 120px minmax(0, 1fr) 54px 74px 86px 56px; }
@@ -2005,6 +2010,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
       <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="normal">일반 출고</button>
       <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="rocket">로켓그로스</button>
     </div>
+    <div class="store-seg kind-seg" id="sKind" role="tablist" aria-label="판매 구분">
+      <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-kind="">전체</button>
+      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="warehouse">창고</button>
+      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="direct">직송</button>
+    </div>
     <div class="l-filter-row">
       <select class="brand-select" id="sBrand" aria-label="브랜드 필터"><option value="">전체 브랜드</option></select>
       <select class="brand-select" id="sVendor" aria-label="거래처 필터"><option value="">전체 거래처</option></select>
@@ -2077,8 +2087,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
         <select class="p-input" id="sEditChannel">
           <option value="주노몰">주노몰</option>
           <option value="우리가게">우리가게</option>
-          <option value="로켓그로스">로켓그로스</option>
-          <option value="로켓그로스 (우리가게)">로켓그로스 (우리가게)</option>
+          <option value="로켓그로스">주노몰 로켓그로스</option>
+          <option value="로켓그로스 (우리가게)">우리가게 로켓그로스</option>
         </select>
       </label>
       <label class="p-edit-field">수량
@@ -5371,6 +5381,7 @@ if (location.protocol !== "file:") {
     const hasCode = !!cfg.hasCode; // 판매: items=[코드,품목명], 행=[idx,수량,단가,store](금액=수량*단가) / 구매: items=품목명, 행=[idx,수량,단가,금액]
     const useStore = !!cfg.useStore; // 판매현황: 행 구분(0=주노몰, 1=우리가게, 2=미분류)
     const useRg = !!cfg.useRocketFilter; // 판매현황: 출고 구분(전체 | 일반 출고 | 로켓그로스)
+    const useKind = !!cfg.useDirectFilter; // 판매현황: 판매 구분(전체 | 창고 | 직송)
     const groupBrand = !!cfg.groupByBrand; // 판매현황: 같은 제품 합산 + 같은 브랜드끼리 묶어서 정렬
     const PAGE_SIZE = groupBrand ? 200 : 120; // 판매현황은 브랜드 묶음 단위라 한 번에 200품목까지
     const STORES = cfg.storeNames || ["주노몰", "우리가게"];
@@ -5402,6 +5413,7 @@ if (location.protocol !== "file:") {
     const $brand = $(p + "Brand"), $vendor = $(p + "Vendor");
     const $store = useStore ? $(p + "Store") : null;
     const $rg = useRg ? $(p + "Rg") : null;
+    const $kind = useKind ? $(p + "Kind") : null;
     const $list = $(p + "List"), $card = $(p + "Card");
     // 판매현황은 재고현황처럼 목록 안 머리글(.list-header)을 쓰고 정렬 드롭다운이 있다 / 구매현황은 기존 헤더(#bHead) 그대로
     const $head = groupBrand ? null : $(p + "Head");
@@ -5452,6 +5464,7 @@ if (location.protocol !== "file:") {
       vendor: "",
       store: "",
       rg: "",
+      kind: "",
       sort: groupBrand ? "name" : "date",
       dir: groupBrand ? "asc" : "desc",
       show: PAGE_SIZE
@@ -5493,7 +5506,9 @@ if (location.protocol !== "file:") {
         }
         const note = (r.length > 5 && r[5] != null) ? String(r[5]) : "";
         const hrow = (r.length > 6 && r[6] != null && r[6] !== "") ? Number(r[6]) : 0;
-        out.push([d, r[0], r[1], r[2], amt, store, note, hrow]);
+        const kind = (r.length > 7 && r[7] != null) ? String(r[7]) : "";
+        const vendor = (r.length > 8 && r[8] != null) ? String(r[8]) : "";
+        out.push([d, r[0], r[1], r[2], amt, store, note, hrow, kind, vendor]);
       }
       return out;
     }
@@ -5583,12 +5598,41 @@ if (location.protocol !== "file:") {
     //   일자별: (일자, 코드||품목명) 기준 / 기간별: (코드||품목명) 기준 (기간·채널 모두 합산)
     //   줄을 누르면 채널별 수량·입고단가·총금액이 재고현황의 로트 줄처럼 아래로 펼쳐진다.
     //   입출고내역 원본 행은 그대로 두고 화면 표시에서만 합산한다.
-    function channelInfo(store, isRg) {
+    // 직송 행 판별 — 시트 로그 구분(직송)이 r[8]에 실려 오고, 없으면 비고 문자열로 판별
+    function isDirectRow(r) {
+      if (!r) return false;
+      if (String(r[8] == null ? "" : r[8]) === "직송") return true;
+      const note = String(r[6] == null ? "" : r[6]);
+      return /(?:^|·\s*)직송\s*:/.test(note);
+    }
+    function directVendorOf(r) {
+      if (!r) return "";
+      const v = String(r[9] == null ? "" : r[9]).trim();
+      if (v) return v;
+      const note = String(r[6] == null ? "" : r[6]);
+      const m = note.match(/(?:^|·\s*)직송\s*:\s*([^·]+)/);
+      if (m && m[1].trim()) return m[1].trim();
+      const m2 = note.match(/거래처\s*:?\s*([^·]+)/);
+      if (m2 && m2[1].trim()) return m2[1].trim();
+      return "미상";
+    }
+    function storeLabelOf(store) {
       const st = Number(store) || 0;
+      return st === 1 ? "우리가게" : (st === 2 ? "미분류" : "주노몰");
+    }
+    // v12: 로켓그로스는 '주노몰 로켓그로스' / '우리가게 로켓그로스' 로 분리, 직송은 '직송' 배지 + 거래처·사업체
+    function channelInfo(store, isRg, isDirect, vendor) {
+      const st = Number(store) || 0;
+      const sname = storeLabelOf(st);
+      if (isDirect) {
+        const v = String(vendor || "").trim() || "미상";
+        return { key: "D|" + st + "|" + v, label: "직송", pill: "direct", sub: v + " · " + sname,
+                 isDirect: true, vendor: v, company: sname, ord: st === 1 ? 8 : 7 };
+      }
       if (isRg) {
-        if (st === 1) return { key: "1|1", label: "로켓그로스", pill: "rg", sub: "우리가게", ord: 6 };
-        if (st === 2) return { key: "2|1", label: "로켓그로스", pill: "rg", sub: "미분류", ord: 5 };
-        return { key: "0|1", label: "로켓그로스", pill: "rg", sub: "주노몰", ord: 3 };
+        if (st === 1) return { key: "1|1", label: "우리가게 로켓그로스", pill: "rg", sub: "우리가게", ord: 6 };
+        if (st === 2) return { key: "2|1", label: "미분류 로켓그로스", pill: "rg", sub: "미분류", ord: 5 };
+        return { key: "0|1", label: "주노몰 로켓그로스", pill: "rg", sub: "주노몰", ord: 3 };
       }
       if (st === 1) return { key: "1|0", label: "우리가게", pill: "woori", sub: "일반 출고", ord: 2 };
       if (st === 2) return { key: "2|0", label: "미분류", pill: "etc", sub: "일반 출고", ord: 4 };
@@ -5604,13 +5648,16 @@ if (location.protocol !== "file:") {
         const code = hasCode ? String(codeOf(idx) == null ? "" : codeOf(idx)).trim() : "";
         const name = String(nameOf(idx) == null ? "" : nameOf(idx));
         const isRg = !!(useRg && isRocketRow(r));
+        const isDirect = useKind && isDirectRow(r);
         const storeN = Number(r[5]) || 0;
-        const ci = channelInfo(storeN, isRg);
+        const vendor = isDirect ? directVendorOf(r) : "";
+        const ci = channelInfo(storeN, isRg, isDirect, vendor);
         const key = (isDay ? r[0] + "|" : "") + (code || name);
         let g = map.get(key);
         if (!g) {
           g = { key: key, date: isDay ? r[0] : "", code: code, name: name, brand: brandOf[idx],
-                qty: 0, amt: 0, n: 0, units: [], chMap: new Map(), channels: [], dates: [] };
+                qty: 0, amt: 0, n: 0, units: [], chMap: new Map(), channels: [], dates: [],
+                hasDirect: false, directVendors: [], directCompanies: [], rocketStores: [] };
           map.set(key, g);
           out.push(g);
         }
@@ -5621,7 +5668,8 @@ if (location.protocol !== "file:") {
         if (g.dates.indexOf(r[0]) < 0) g.dates.push(r[0]);
         let ch = g.chMap.get(ci.key);
         if (!ch) {
-          ch = { key: ci.key, store: storeN, isRg: isRg, label: ci.label, pill: ci.pill, sub: ci.sub, ord: ci.ord,
+          ch = { key: ci.key, store: storeN, isRg: isRg, isDirect: !!isDirect, vendor: ci.vendor || "", company: ci.company || "",
+                 label: ci.label, pill: ci.pill, sub: ci.sub, ord: ci.ord,
                  qty: 0, amt: 0, n: 0, units: [], dates: [], entries: [] };
           g.chMap.set(ci.key, ch);
           g.channels.push(ch);
@@ -5630,7 +5678,9 @@ if (location.protocol !== "file:") {
         ch.amt += r[4];
         ch.n += 1;
         ch.units.push(r[3]);
-        ch.entries.push({ hrow: Number(r[7]) || 0, date: r[0], qty: r[2], unit: r[3], amt: r[4], note: r[6] || "" });
+        // 직송 행은 ✏️ 수정·삭제 대상이 아니다(v7 editHistory·v11 deleteHistory 는 구분 '출고' 행 전용) → 표시용 hrow 0
+        ch.entries.push({ hrow: isDirect ? 0 : (Number(r[7]) || 0), date: r[0], qty: r[2], unit: r[3], amt: r[4], note: r[6] || "",
+                          direct: isDirect ? { vendor: ci.vendor, company: ci.company } : null });
         if (ch.dates.indexOf(r[0]) < 0) ch.dates.push(r[0]);
       }
       out.forEach(g => {
@@ -5647,8 +5697,30 @@ if (location.protocol !== "file:") {
           });
         });
         g.hasMulti = g.channels.length > 1;
+        g.hasDirect = false; g.directVendors = []; g.directCompanies = []; g.rocketStores = [];
+        g.channels.forEach(ch => {
+          if (ch.isDirect) {
+            g.hasDirect = true;
+            if (ch.vendor && g.directVendors.indexOf(ch.vendor) < 0) g.directVendors.push(ch.vendor);
+            if (ch.company && g.directCompanies.indexOf(ch.company) < 0) g.directCompanies.push(ch.company);
+          }
+          if (ch.isRg) {
+            const sn = ch.sub || "주노몰";
+            if (g.rocketStores.indexOf(sn) < 0) g.rocketStores.push(sn);
+          }
+        });
       });
       return out;
+    }
+
+    // 품목 줄의 태그 — 직송(연초록) · 직송 거래처/사업체를 접힌 줄에서도 한눈에
+    // (로켓그로스·사업체 표시는 기존 설계대로 펼친 채널 줄에서만 — 접힌 줄은 5열 그대로 깔끔하게)
+    function salesGroupKindTags(tags, g) {
+      if (g.hasDirect) {
+        const vtxt = (g.directVendors && g.directVendors.length) ? " " + g.directVendors.join(", ") : "";
+        tags.push('<span class="tag direct" title="직송 판매(재고 차감 없음)">' + esc("직송" + vtxt) + '</span>');
+        (g.directCompanies || []).forEach(c => tags.push('<span class="tag ' + (c === "우리가게" ? "amber" : "gray") + '" title="직송 판매 사업체">' + esc(c) + '</span>'));
+      }
     }
 
     // 품목명 기준 묶음 — 단가별로 코드가 갈라진 같은 품목명(예: 울트라브리드 블랙 UTRBRD-BLK-10100/10300/10400…)을
@@ -5699,6 +5771,16 @@ if (location.protocol !== "file:") {
         p.unitMin = uMin === null ? 0 : uMin;
         p.unitMax = uMax === null ? 0 : uMax;
         p.unitKinds = Object.keys(kinds).length;
+        p.hasDirect = false; p.directVendors = []; p.directCompanies = []; p.rocketStores = [];
+        p.children.forEach(c => {
+          if (c.hasDirect) p.hasDirect = true;
+          (c.directVendors || []).forEach(v => { if (p.directVendors.indexOf(v) < 0) p.directVendors.push(v); });
+          (c.directCompanies || []).forEach(v => { if (p.directCompanies.indexOf(v) < 0) p.directCompanies.push(v); });
+          (c.rocketStores || []).forEach(v => { if (p.rocketStores.indexOf(v) < 0) p.rocketStores.push(v); });
+        });
+        if (!p.children.length) {
+          // children 이 비어 있는 경우(합성 데이터 방어) — p 자체에는 아직 isDirect 정보가 없으므로 통과
+        }
         delete p._seenDates;
       });
       return out;
@@ -5746,7 +5828,7 @@ if (location.protocol !== "file:") {
     function channelDetailText(ch, isDay) {
       const parts = [];
       if (isDay) {
-        if (ch.sub) parts.push(ch.sub); // 일반 출고 / 주노몰 / 우리가게 / 미분류
+        if (ch.sub && (ch.isDirect || ch.isRg || ch.label.indexOf(ch.sub) < 0)) parts.push(ch.sub); // 직송: 거래처·사업체 / 로켓그로스: 사업체 / 일반 출고
       } else {
         const ds = ch.dates;
         if (ds.length === 1) parts.push(shortDate(ds[0]));
@@ -5761,7 +5843,7 @@ if (location.protocol !== "file:") {
       const negQ = ch.qty < 0 ? " neg" : "";
       const negA = ch.amt < 0 ? " neg" : "";
       const dates = ch.dates.map(d => shortDate(d)).join(", ");
-      const tip = (dates ? dates + " · " : "") + ch.label + (ch.isRg && ch.sub !== "주노몰" ? " (" + ch.sub + ")" : "") + " · " + fmt(ch.n) + "건";
+      const tip = (dates ? dates + " · " : "") + ch.label + (ch.isDirect && ch.sub ? " · " + ch.sub : "") + (ch.isRg && ch.sub === "미분류" ? " (미분류)" : "") + " · " + fmt(ch.n) + "건";
       const editableCount = ch.entries.filter(e => e.hrow > 0).length;
       let btn = "";
       if (editableCount > 0) {
@@ -5772,6 +5854,10 @@ if (location.protocol !== "file:") {
           const isOpenCh = expandedCh.has(ch.cid);
           btn = '<button class="sales-edit-btn" type="button" data-cid="' + esc(ch.cid) + '" aria-expanded="' + (isOpenCh ? "true" : "false") + '" aria-label="' + esc((g ? g.name : "") + " " + ch.label + " " + fmt(ch.entries.length) + "건 펼쳐서 수정") + '">✏️ 수정</button>';
         }
+      } else if (ch.isDirect && ch.entries.length > 1) {
+        // 직송은 수정(✏️) 대상이 아니지만, 여러 건이면 주문·수령인 내역을 펼쳐 볼 수 있다
+        const isOpenCh = expandedCh.has(ch.cid);
+        btn = '<button class="sales-edit-btn" type="button" data-cid="' + esc(ch.cid) + '" aria-expanded="' + (isOpenCh ? "true" : "false") + '" aria-label="' + esc((g ? g.name : "") + " 직송 " + fmt(ch.entries.length) + "건 내역 보기") + '">내역</button>';
       }
       let html =
         '<div class="sub-row sales-ch-row" title="' + esc(tip) + '">' +
@@ -5788,12 +5874,19 @@ if (location.protocol !== "file:") {
       return html;
     }
 
+    // 직송 개별 내역의 표시 문구 — "[주노몰] 직송 · " 앞부분(사유·상세)을 떼고 비고(거래처·주문·수령인)를 보여 준다
+    function directEntryNote(noteText) {
+      const s = String(noteText || "");
+      const m = s.match(/\[(?:주노몰|우리가게|로켓그로스)\]\s*(.*)$/);
+      if (m && m[1]) return m[1].replace(/^직송\s*·\s*/, "");
+      return s;
+    }
     // 채널 줄을 펼쳤을 때 보이는 개별 판매(출고) 1건 줄 — historyRow가 있는 줄만 ✏️ 수정 버튼
     function salesEntryRowHtml(e, g) {
       const negQ = e.qty < 0 ? " neg" : "";
       const negA = e.amt < 0 ? " neg" : "";
-      const noteTxt = e.note || "";
-      const btn = e.hrow > 0
+      const noteTxt = e.direct ? directEntryNote(e.note) : (e.note || "");
+      const btn = (!e.direct && e.hrow > 0)
         ? '<button class="sales-edit-btn" type="button" data-hrow="' + e.hrow + '" aria-label="' + esc((g ? g.name : "") + " 판매 내역 수정") + '">✏️ 수정</button>'
         : "";
       return (
@@ -5815,6 +5908,7 @@ if (location.protocol !== "file:") {
       const tags = [];
       tags.push('<span class="tag gray">' + esc(brandLabelOf(g.brand)) + '</span>');
       if (g.n > 1) tags.push('<span class="tag gray" title="' + esc(fmt(g.n) + "건 합산") + '">' + fmt(g.n) + '건</span>');
+      salesGroupKindTags(tags, g);
       if (g.hasMulti) tags.push('<span class="tag blue" title="눌러서 채널별 내역 보기">채널 ' + g.channels.length + '개</span>');
       return (
         '<div class="item-group' + (isOpen ? ' open' : '') + '">' +
@@ -5843,6 +5937,7 @@ if (location.protocol !== "file:") {
       tags.push('<span class="tag gray">' + esc(brandLabelOf(p.brand)) + '</span>');
       if (p.n > 1) tags.push('<span class="tag gray" title="' + esc(fmt(p.n) + "건 합산") + '">' + fmt(p.n) + '건</span>');
       if (p.unitKinds > 1) tags.push('<span class="tag blue" title="' + esc("단가 " + fmt(p.unitMin) + "원 ~ " + fmt(p.unitMax) + "원 · " + fmt(p.unitKinds) + "가지") + '">' + esc("단가 " + fmt(p.unitMin) + "~" + fmt(p.unitMax) + "원") + '</span>');
+      salesGroupKindTags(tags, p);
       const codeLabel = p.codes.length ? "코드 " + fmt(p.codes.length) + "개" : "단가 " + fmt(p.unitKinds) + "가지";
       return (
         '<div class="item-group sales-name-group' + (isOpen ? ' open' : '') + '">' +
@@ -5964,16 +6059,19 @@ if (location.protocol !== "file:") {
       const bSel = state.brand, vSel = state.vendor;
       const stSel = useStore ? state.store : "";
       const rgSel = useRg ? state.rg : "";
+      const kindSel = useKind ? state.kind : "";
 
-      // 사업체(구분) · 출고 구분 · 브랜드 · 거래처 필터 (localStorage inv_brand_vendor 매핑 공유)
+      // 사업체(구분) · 출고 구분 · 판매 구분(창고/직송) · 브랜드 · 거래처 필터 (localStorage inv_brand_vendor 매핑 공유)
       let matched = list;
-      if (bSel || vSel || stSel !== "" || rgSel !== "") {
+      if (bSel || vSel || stSel !== "" || rgSel !== "" || kindSel !== "") {
         matched = [];
         for (let i = 0; i < list.length; i++) {
           const r = list[i];
           if (stSel !== "" && r[5] !== Number(stSel)) continue;
+          if (kindSel === "direct" && !isDirectRow(r)) continue;
+          if (kindSel === "warehouse" && isDirectRow(r)) continue;
           if (rgSel === "rocket" && !isRocketRow(r)) continue;
-          if (rgSel === "normal" && isRocketRow(r)) continue;
+          if (rgSel === "normal" && (isRocketRow(r) || isDirectRow(r))) continue;
           const b = brandOf[r[1]];
           const nm = String(nameOf(r[1]));
           const cd = hasCode ? String(codeOf(r[1])) : "";
@@ -5990,7 +6088,12 @@ if (location.protocol !== "file:") {
       let rows = matched;
       if (toks.length) {
         rows = matched.filter(r => {
-          const hay = (codeOf(r[1]) + " " + nameOf(r[1])).toLowerCase();
+          let hay = codeOf(r[1]) + " " + nameOf(r[1]);
+          if (useKind && isDirectRow(r)) {
+            // 직송 줄은 거래처·사업체·비고(주문·수령인)도 검색 대상 — "직송", "안나푸르나", "우리가게" 등으로 찾기
+            hay += " 직송 " + directVendorOf(r) + " " + storeLabelOf(r[5]) + " " + String(r[6] || "");
+          }
+          hay = hay.toLowerCase();
           for (let i = 0; i < toks.length; i++) if (hay.indexOf(toks[i]) < 0) return false;
           return true;
         });
@@ -6028,14 +6131,18 @@ if (location.protocol !== "file:") {
       const q = state.query.trim();
       const rows = filteredRows();
 
-      let tq = 0, ta = 0;
-      for (let i = 0; i < rows.length; i++) { tq += rows[i][2]; ta += rows[i][4]; }
+      let tq = 0, ta = 0, dc = 0, dq = 0;
+      for (let i = 0; i < rows.length; i++) {
+        tq += rows[i][2]; ta += rows[i][4];
+        if (useKind && isDirectRow(rows[i])) { dc++; dq += rows[i][2]; }
+      }
 
       let rangeTxt;
       if (isDay) rangeTxt = niceDate(state.from);
       else if (state.from.slice(0, 4) === state.to.slice(0, 4)) rangeTxt = state.from + " ~ " + shortDate(state.to);
       else rangeTxt = state.from + " ~ " + state.to;
-      $(p + "Info").innerHTML = "<strong>" + esc(rangeTxt) + "</strong> · " + fmt(rows.length) + "건 · " + fmt(tq) + "개 · " + fmt(ta) + "원";
+      $(p + "Info").innerHTML = "<strong>" + esc(rangeTxt) + "</strong> · " + fmt(rows.length) + "건 · " + fmt(tq) + "개 · " + fmt(ta) + "원" +
+        (useKind ? ' · <span class="s-kind-split">창고 ' + fmt(rows.length - dc) + '건 · 직송 ' + fmt(dc) + '건' + (dc ? ' (' + fmt(dq) + '개)' : '') + '</span>' : "");
 
       const aq = activeQuick();
       document.querySelectorAll("#" + p + "Quick .d-q").forEach(b => b.classList.toggle("active", b.dataset.q === aq));
@@ -6056,16 +6163,26 @@ if (location.protocol !== "file:") {
           if (rb[i].setAttribute) rb[i].setAttribute("aria-selected", on ? "true" : "false");
         }
       }
+      if ($kind && typeof $kind.querySelectorAll === "function") {
+        const kb = $kind.querySelectorAll(".store-seg-btn");
+        for (let i = 0; i < kb.length; i++) {
+          const on = (kb[i].dataset.kind || "") === state.kind;
+          kb[i].classList.toggle("active", on);
+          if (kb[i].setAttribute) kb[i].setAttribute("aria-selected", on ? "true" : "false");
+        }
+      }
 
       const fLabels = [];
       if (useStore && state.store !== "") fLabels.push(STORES[Number(state.store)] || "");
       if (useRg && state.rg === "rocket") fLabels.push("로켓그로스");
       else if (useRg && state.rg === "normal") fLabels.push("일반 출고");
+      if (useKind && state.kind === "warehouse") fLabels.push("창고");
+      else if (useKind && state.kind === "direct") fLabels.push("직송");
       if (bSel) fLabels.push(bSel);
       if (vSel) fLabels.push("거래처 " + (vSel === "__none__" ? "미지정" : vSel));
       const pre = fLabels.length ? fLabels.join(" · ") + " · " : "";
 
-      const hasFilter = !!(q || bSel || vSel || (useStore && state.store !== "") || (useRg && state.rg !== ""));
+      const hasFilter = !!(q || bSel || vSel || (useStore && state.store !== "") || (useRg && state.rg !== "") || (useKind && state.kind !== ""));
       const YESTERDAY = clampCal(addDays(TODAY, -1));
       const emptyBase = hasFilter ? "조건에 맞는 내역이 없어요."
           : (isDay && state.from === TODAY)
@@ -6306,6 +6423,19 @@ if (location.protocol !== "file:") {
         const v = btn.dataset.rg || "";
         if (state.rg === v) return;
         state.rg = v;
+        if (v && useKind && state.kind === "direct") state.kind = ""; // 일반 출고·로켓그로스와 직송은 겹치지 않음
+        state.show = PAGE_SIZE;
+        render();
+      });
+    }
+    if ($kind) {
+      $kind.addEventListener("click", e => {
+        const btn = e.target.closest(".store-seg-btn");
+        if (!btn) return;
+        const v = btn.dataset.kind || "";
+        if (state.kind === v) return;
+        state.kind = v;
+        if (v === "direct" && useRg && state.rg) state.rg = ""; // 직송을 고르면 출고 구분은 전체로
         state.show = PAGE_SIZE;
         render();
       });
@@ -6447,8 +6577,8 @@ if (location.protocol !== "file:") {
         // ===== 판매현황: 화면과 같은 품목 합산(주노몰 + 우리가게 + 로켓그로스 모두 합산) + 채널별내역(펼침 내역) =====
         const groups = sortSalesGroups(buildSalesGroups(rows0, isDay));
         const periodTxt = state.from + " ~ " + state.to;
-        const chSummary = g => g.channels.map(ch => ch.label + " " + fmt(ch.qty) + "개·" + fmt(ch.amt) + "원").join(" / ");
-        const chName = ch => ch.label + (ch.label === "로켓그로스" && ch.sub && ch.sub !== "주노몰" ? " (" + ch.sub + ")" : "");
+        const chName = ch => ch.isDirect ? ("직송 " + ch.vendor + " (" + ch.company + ")") : ch.label;
+        const chSummary = g => g.channels.map(ch => chName(ch) + " " + fmt(ch.qty) + "개·" + fmt(ch.amt) + "원").join(" / ");
         const header = isDay
           ? ["일자", "코드", "품목명", "브랜드", "수량", "입고단가", "총금액", "건수", "채널내역"]
           : ["기간", "코드", "품목명", "브랜드", "수량", "평균단가", "총금액", "건수", "채널내역"];
@@ -6661,6 +6791,7 @@ if (location.protocol !== "file:") {
     hasCode: true,
     useStore: true,
     useRocketFilter: true,
+    useDirectFilter: true,
     groupByBrand: true,
     storeNames: (SD && SD.meta && SD.meta.stores) ? SD.meta.stores : ["주노몰", "우리가게"],
     exportName: "판매현황",
@@ -7082,7 +7213,7 @@ if (location.protocol !== "file:") {
     logs.forEach(row => {
       if (!row || row.length < 5) return;
       const type = String(row[1] == null ? "" : row[1]).trim();
-      if (type !== "출고") return;
+      if (type !== "출고" && type !== "직송") return;
       const date = normalizeLogDate(row[0]);
       const name = String(row[2] == null ? "" : row[2]).trim();
       const qty = Number(row[3]);
@@ -7100,9 +7231,20 @@ if (location.protocol !== "file:") {
       const store = salesLogStore(row);
       const hrow = (row.length > 9 && row[9] != null && row[9] !== "") ? Number(row[9]) : 0;
       const key = [date, type, code, name.replace(/\s+/g, " ").toLowerCase(), qty, unit, amt, reason, detail, note].join("|");
+      // v12: 구분 '직송' 행 — kind="직송", 거래처는 G열("직송: 안나푸르나")에서 읽는다
+      let kind = type === "직송" ? "직송" : "";
+      let vendor = "";
+      if (kind) {
+        const vm = reason.match(/^직송\s*:\s*([^·]+)/);
+        vendor = vm ? vm[1].trim() : "";
+        if (!vendor) {
+          const vm2 = note.match(/거래처\s*:?\s*([^·]+)/);
+          vendor = vm2 ? vm2[1].trim() : "미상";
+        }
+      }
       parsed.push({
         key: key, code: code, name: name, date: date, qty: qty, unit: unit, amt: amt, store: store,
-        reason: reason, detail: detail, note: note, hrow: hrow,
+        reason: reason, detail: detail, note: note, hrow: hrow, kind: kind, vendor: vendor,
         noteText: [reason, detail, note].filter(Boolean).join(" · ")
       });
     });
@@ -7124,7 +7266,8 @@ if (location.protocol !== "file:") {
           const oldName = String(it[1] == null ? "" : it[1]).trim();
           const oldNote = String(r[5] == null ? "" : r[5]);
           const isChanged = existing.date !== h.date || oldName !== h.name || Number(r[1]) !== h.qty || Number(r[2]) !== h.unit
-            || Number(r[3]) !== h.store || Number(r[4]) !== h.amt || oldNote !== h.noteText;
+            || Number(r[3]) !== h.store || Number(r[4]) !== h.amt || oldNote !== h.noteText
+            || String(r[7] || "") !== (h.kind || "") || String(r[8] || "") !== (h.vendor || "");
           if (isChanged) {
             const idx = findOrAddItem(h.code, h.name);
             if (existing.date !== h.date) {
@@ -7138,31 +7281,37 @@ if (location.protocol !== "file:") {
             r[0] = idx; r[1] = h.qty; r[2] = h.unit; r[3] = h.store; r[4] = h.amt;
             while (r.length < 6) r.push("");
             r[5] = h.noteText; r[6] = h.hrow;
+            if (h.kind) { r[7] = h.kind; r[8] = h.vendor || ""; }
             changed++;
           }
           return;
         }
         // 새 시트 로그: 정적 백업에 같은 날짜·같은 값의 '연결 없는 행'이 있으면 그 행을 이 로그에 연결 (중복 추가 방지)
-        const dateArr = rows[h.date] || [];
-        for (let i = 0; i < dateArr.length; i++) {
-          const e = dateArr[i];
-          if (!e || (e.length > 6 && e[6])) continue;
-          const it = items[e[0]] || ["", ""];
-          const ecode = String(it[0] == null ? "" : it[0]).trim();
-          const ename = String(it[1] == null ? "" : it[1]).trim();
-          const codeOk = h.code ? (ecode === h.code) : (ename === h.name);
-          if (Number(e[1]) === h.qty && Number(e[2]) === h.unit && Number(e[4]) === h.amt && codeOk && (Number(e[3]) || 0) === h.store) {
-            while (e.length < 6) e.push("");
-            e[5] = h.noteText; e[6] = h.hrow;
-            liveByRow[key] = { date: h.date, row: e };
-            changed++;
-            return;
+        // (직송 행은 정적 백업(출고)과 섞지 않는다)
+        if (!h.kind) {
+          const dateArr = rows[h.date] || [];
+          for (let i = 0; i < dateArr.length; i++) {
+            const e = dateArr[i];
+            if (!e || (e.length > 6 && e[6])) continue;
+            const it = items[e[0]] || ["", ""];
+            const ecode = String(it[0] == null ? "" : it[0]).trim();
+            const ename = String(it[1] == null ? "" : it[1]).trim();
+            const codeOk = h.code ? (ecode === h.code) : (ename === h.name);
+            if (Number(e[1]) === h.qty && Number(e[2]) === h.unit && Number(e[4]) === h.amt && codeOk && (Number(e[3]) || 0) === h.store) {
+              while (e.length < 6) e.push("");
+              e[5] = h.noteText; e[6] = h.hrow;
+              liveByRow[key] = { date: h.date, row: e };
+              changed++;
+              return;
+            }
           }
         }
         const idx = findOrAddItem(h.code, h.name);
         if (!rows[h.date]) rows[h.date] = [];
-        // 비고 자리는 항상 6번째(빈 문자열이어도) — 7번째가 historyRow
-        const newRow = [idx, h.qty, h.unit, h.store, h.amt, h.noteText || "", h.hrow];
+        // 비고 자리는 항상 6번째(빈 문자열이어도) — 7번째가 historyRow, 8번째 직송 구분, 9번째 직송 거래처
+        const newRow = h.kind
+          ? [idx, h.qty, h.unit, h.store, h.amt, h.noteText || "", h.hrow, h.kind, h.vendor || ""]
+          : [idx, h.qty, h.unit, h.store, h.amt, h.noteText || "", h.hrow];
         rows[h.date].push(newRow);
         liveByRow[key] = { date: h.date, row: newRow };
         added++;
@@ -7175,7 +7324,8 @@ if (location.protocol !== "file:") {
       if (!rows[h.date]) rows[h.date] = [];
       // 금액은 입출고내역에 기록된 실제 FIFO 원가(col 5) 그대로. 비고/사유/상세는 6번째 열에 보존(행 title)
       const r = [idx, h.qty, h.unit, h.store, h.amt];
-      if (h.noteText) r.push(h.noteText);
+      if (h.noteText || h.kind) r.push(h.noteText || "");
+      if (h.kind) { r.push(0); r.push(h.kind); r.push(h.vendor || ""); }
       rows[h.date].push(r);
       added++;
     });
@@ -7223,6 +7373,11 @@ if (location.protocol !== "file:") {
   let historyInFlight = null;
   // 미니앱은 app.py(/api/history?type=입고|출고|반품입고), PC용 HTML은 window.__PURCHASE_HISTORY_URL · window.__SALES_HISTORY_URL · window.__RETURN_HISTORY_URL(Apps Script 직접) 사용
   function historyUrlFor(type) {
+    if (type === "직송") {
+      const spc = window.__SALES_HISTORY_URL;
+      if (typeof spc === "string" && spc) return spc.replace(/(type=)[^&]+/, "$1" + encodeURIComponent("직송"));
+      return "api/history?type=" + encodeURIComponent("직송") + "&limit=500";
+    }
     let pc = type === "출고" ? window.__SALES_HISTORY_URL : window.__PURCHASE_HISTORY_URL;
     if (type === "반품입고" && typeof window.__RETURN_HISTORY_URL === "string" && window.__RETURN_HISTORY_URL) pc = window.__RETURN_HISTORY_URL;
     if (typeof pc === "string" && pc) {
@@ -7253,11 +7408,13 @@ if (location.protocol !== "file:") {
       });
   }
   async function fetchHistoryLogsCombined(type) {
-    if (type !== "입고") return fetchHistoryLogsOnce(type);
+    if (type !== "입고" && type !== "출고") return fetchHistoryLogsOnce(type);
     // v5 호환: 구분 '입고'와 '반품입고'를 함께 받아 합친다 — 시트에 직접 기록된 반품입고 행도 구매현황에 보이게
+    // v12: 판매현황은 '출고'와 '직송'을 함께 받아 합친다 — 입출고내역 구분 '직송' 행도 판매현황에 보이게
+    const second = type === "입고" ? "반품입고" : "직송";
     const parts = await Promise.all([
-      fetchHistoryLogsOnce("입고").catch(e => ({ __err: e })),
-      fetchHistoryLogsOnce("반품입고").catch(e => ({ __err: e }))
+      fetchHistoryLogsOnce(type).catch(e => ({ __err: e })),
+      fetchHistoryLogsOnce(second).catch(e => ({ __err: e }))
     ]);
     const a = parts[0], b = parts[1];
     if (a.__err) throw a.__err;
