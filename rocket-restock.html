@@ -3991,19 +3991,19 @@ window.INV_STOCK_MAP = {"60732817":{"qty":611,"kind":"set","label":"지포 오�
     if (!ta || !ta.value) return;
     try { ta.focus(); ta.select(); if (ta.setSelectionRange) ta.setSelectionRange(0, ta.value.length); } catch (e) {}
     var done = function () { setResultNote(okMsg, true); };
-    var fallback = function () {
-      var copied = false;
-      try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
-      if (copied) done();
-      else setResultNote("자동 복사가 안 됐어요. 위 텍스트를 길게 눌러 직접 복사해 주세요.", false);
-    };
+    var fail = function () { setResultNote("자동 복사가 안 됐어요. 위 텍스트를 길게 눌러 직접 복사해 주세요.", false); };
+    // 1) 탭 안에서 바로 실행되는 execCommand copy (피클 앱 화면·PC 브라우저 모두 동작)
+    var copied = false;
+    try { copied = !!(document.execCommand && document.execCommand("copy")); } catch (e) { copied = false; }
+    if (copied) { done(); return; }
+    // 2) 클립보드 API (execCommand 가 안 되는 환경)
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(ta.value).then(done, fallback);
+        navigator.clipboard.writeText(ta.value).then(done, fail);
         return;
       }
     } catch (e) {}
-    fallback();
+    fail();
   }
 
   function copyResultText() { copyAreaText("resultTextPretty", "정리본을 복사했어요."); }
