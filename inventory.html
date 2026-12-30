@@ -7612,6 +7612,14 @@ if (location.protocol !== "file:") {
     el.textContent = msg || "";
     el.classList.toggle("show", !!msg);
   }
+  // Apps Script 버전 비교: "v7" · "v7.1" · "v8.1" · "v9" · "v10" 처럼 메이저 버전이 기준(min) 이상이면 통과.
+  // (예전에는 문자열이 정확히 'v7'일 때만 통과시켜 라이브 v9에서도 v7 경고가 뜨는 버그가 있었다)
+  function isAppsVerAtLeast(ver, min) {
+    const m = String(ver == null ? "" : ver).trim().match(/^v?(\d+)/i);
+    if (!m) return false;
+    const major = parseInt(m[1], 10);
+    return isFinite(major) && major >= Number(min);
+  }
   function updateSEditAmt() {
     const amtEl = $("sEditAmt");
     if (!amtEl || !sEditRow) return;
@@ -7647,8 +7655,10 @@ if (location.protocol !== "file:") {
     setSErr("");
     setSEditBusy(false);
     const ver = String(window.__invHistoryVersion || "");
-    if (ver && ver !== "v7") {
-      setSWarn("시트 Apps Script가 아직 " + ver + "예요. 수정 내용은 v7 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.");
+    if (!isAppsVerAtLeast(ver, 7)) {
+      setSWarn(ver
+        ? ("시트 Apps Script가 아직 " + ver + "예요. 수정 내용은 v7 이상 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.")
+        : "시트 Apps Script 버전을 확인하지 못했어요. 수정 내용은 v7 이상 코드를 붙여넣고 새 버전으로 배포한 뒤 저장할 수 있어요.");
     } else {
       setSWarn("");
     }
@@ -7739,7 +7749,7 @@ if (location.protocol !== "file:") {
       setSErr(salesEditErrText(e));
     }
   }
-  window.__salesEditApi = { open: openSalesEdit, close: closeSalesEdit, save: saveSalesEdit, stripChannelTags: stripChannelTags, channelFromLog: salesChannelFromLog };
+  window.__salesEditApi = { open: openSalesEdit, close: closeSalesEdit, save: saveSalesEdit, stripChannelTags: stripChannelTags, channelFromLog: salesChannelFromLog, isAppsVerAtLeast: isAppsVerAtLeast };
 
   if ($("sEditBackdrop")) {
     $("sEditBackdrop").addEventListener("click", e => { if (e.target === $("sEditBackdrop")) closeSalesEdit(); });
