@@ -1048,45 +1048,83 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   .dm-done-row .n { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
   .dm-done-row .v { white-space: nowrap; color: var(--quiet); font-weight: 600; }
 
-  /* ===== [주노몰 | 우리가게] 사업체 스위치 · [일반 판매 | 로켓그로스] 전환 ===== */
-  .co-bar {
+  /* ===== 가게 자동 판별 배지 (주노몰 / 우리가게) · 물어보기 모달 · [일반 판매 | 로켓그로스] 전환 ===== */
+  .store-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 10px;
+    gap: 6px 8px;
     padding: 2px 4px 0;
+    min-height: 28px;
   }
-  .co-label { font-size: 12px; font-weight: 700; color: var(--quiet); }
-  .co-switch {
+  .store-badge {
     display: inline-flex;
-    padding: 3px;
-    gap: 3px;
-    background: var(--fill);
+    align-items: center;
+    padding: 5px 12px;
     border-radius: 999px;
-  }
-  .co-btn {
-    appearance: none;
-    border: none;
-    background: transparent;
-    color: var(--quiet);
-    font: inherit;
     font-size: 13px;
     font-weight: 800;
-    padding: 0 18px;
-    min-height: 40px;
+    line-height: 1.2;
+    background: var(--fill);
+    color: var(--quiet);
+  }
+  .store-badge[hidden] { display: none; }
+  .store-badge.juno { background: var(--ok-bg); color: var(--ok); }
+  .store-badge.woori { background: var(--warn-bg); color: var(--warn); }
+  .store-badge.ask { background: var(--err-bg); color: var(--err); }
+  .store-text { font-size: 12px; color: var(--quiet); line-height: 1.4; }
+  .store-text b { font-weight: 800; color: var(--text); }
+  .store-pick-btn {
+    appearance: none;
+    border: none;
+    background: var(--key);
+    color: var(--on-key);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 0 12px;
+    min-height: 30px;
     border-radius: 999px;
     cursor: pointer;
-    transition: background 0.12s, color 0.12s;
   }
-  .co-btn[data-company="주노몰"].active { background: var(--ok); color: #FFFFFF; }
-  .co-btn[data-company="우리가게"].active { background: #C2410C; color: #FFFFFF; }
+  .store-pick-btn[hidden] { display: none; }
+  .store-pick-btn:active { transform: scale(0.97); }
+
+  .sm-backdrop { z-index: 2020; }
+  .sm-sheet { max-width: 520px; }
+  .sm-files { display: flex; flex-direction: column; gap: 6px; }
+  .sm-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--fill);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+  .sm-file .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sm-file .t { flex: none; max-width: 55%; text-align: right; font-size: 11px; font-weight: 800; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sm-file .t.juno { color: var(--ok); }
+  .sm-file .t.woori { color: var(--warn); }
+  .sm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sm-btns button {
+    appearance: none;
+    border: none;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    min-height: 52px;
+    border-radius: 14px;
+    cursor: pointer;
+  }
+  .sm-btns button:active { transform: scale(0.98); }
+  .sm-btn-juno { background: var(--ok); color: #FFFFFF; }
+  .sm-btn-woori { background: #C2410C; color: #FFFFFF; }
   @media (prefers-color-scheme: dark) {
-    .co-btn[data-company="주노몰"].active { color: #0B2E19; }
-    .co-btn[data-company="우리가게"].active { background: #FB923C; color: #111214; }
+    .sm-btn-juno { color: #0B2E19; }
+    .sm-btn-woori { background: #FB923C; color: #111214; }
   }
-  .co-btn:not(.active):active { transform: scale(0.97); }
-  .co-hint { font-size: 12px; color: var(--quiet); line-height: 1.4; }
-  .co-hint b { font-weight: 800; color: var(--text); }
 
   .dm-ctx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
   .dm-mode {
@@ -1331,13 +1369,10 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     </div>
   </header>
 
-  <div class="co-bar" id="companyBar">
-    <span class="co-label">사업체</span>
-    <div class="co-switch" role="group" aria-label="사업체 선택">
-      <button type="button" class="co-btn active" id="coBtnJuno" data-company="주노몰" aria-pressed="true">주노몰</button>
-      <button type="button" class="co-btn" id="coBtnWoori" data-company="우리가게" aria-pressed="false">우리가게</button>
-    </div>
-    <span class="co-hint" id="coHint"></span>
+  <div class="store-bar" id="storeBar" data-store="" data-source="default">
+    <span class="store-badge" id="storeBadge" hidden></span>
+    <span class="store-text" id="storeText">파일을 올리면 주노몰·우리가게를 자동으로 판별해요</span>
+    <button type="button" class="store-pick-btn" id="storePickBtn" hidden>가게 선택</button>
   </div>
 
   <section class="card">
@@ -1607,6 +1642,21 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   </div>
 </div>
 
+<!-- 🏷 어느 가게 주문인지 물어보는 모달 (확실한 근거가 없거나 양쪽이 섞였을 때만) -->
+<div class="dm-backdrop sm-backdrop" id="storeModal" hidden>
+  <div class="dm-sheet sm-sheet" role="dialog" aria-modal="true" aria-labelledby="storeAskTitle">
+    <div class="dm-head">
+      <div>
+        <h2 id="storeAskTitle">어느 가게 주문인가요?</h2>
+        <p class="dm-sub" id="storeAskSub"></p>
+      </div>
+      <button type="button" class="dm-x" id="storeAskCloseBtn" aria-label="나중에 선택">×</button>
+    </div>
+    <div class="dm-body" id="storeAskBody"></div>
+    <div class="dm-foot" id="storeAskFoot"></div>
+  </div>
+</div>
+
 <script id="cj-deduct-config">
 /* 📦 출고 재고 차감 — PC용 HTML은 주노몰_재고관리 Apps Script v7 을 직접 호출한다. */
 window.__CJ_DEDUCT_URL = "https://script.google.com/macros/s/AKfycbxIsHRSDPf-lilFWXt_xiV5qu8_vunoswPuJtYYOhFXAtY0WevvpU5vnC5s-hov_0H-Fw/exec";
@@ -1656,6 +1706,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return "cj_cfg_" + (company === "우리가게" ? "woori" : "juno") + "_" + k;
   }
   function cjCurrentCompany() {
+    if (storeState.company) return storeState.company;
     try { return localStorage.getItem("cj_cfg_company") === "우리가게" ? "우리가게" : "주노몰"; } catch (e) { return "주노몰"; }
   }
   function cjGetSenderSetting(company, k) {
@@ -4421,6 +4472,46 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return s;
   }
 
+  // ===== 가게 자동 판별 (주노몰 / 우리가게) =====
+  //  파일마다 detectedStore("junomall"|"urigage"|null) 와 근거(detectReason)를 돌려준다.
+  //  - 근거가 확실한 한쪽만 있으면 자동 적용, 판별 근거가 없는 파일만 있거나 양쪽이 섞이면 모달로 물어본다.
+  const STORE_JUNOMALL = "junomall";
+  const STORE_URIGAGE = "urigage";
+  const STORE_LABEL = { junomall: "주노몰", urigage: "우리가게" };
+  function storeEmptyDetect() { return { detectedStore: null, detectReason: "" }; }
+
+  // 판매아이디·공급업체 값 판별: shin9109(우리가게) / junomall·jun0malll(주노몰)
+  function detectStoreFromSellerId(raw) {
+    const s = str(raw).toLowerCase().replace(/\s+/g, "");
+    if (!s) return null;
+    if (s.indexOf("shin9109") !== -1) return { detectedStore: STORE_URIGAGE, detectReason: "판매아이디 " + str(raw) };
+    if (s.replace(/0/g, "o").indexOf("junomall") !== -1) return { detectedStore: STORE_JUNOMALL, detectReason: "판매아이디 " + str(raw) };
+    return null;
+  }
+
+  // 스마트스토어 · 네이버페이
+  function detectNaverStore(aoa, headerIdx, col) {
+    if (col["출고지"] !== undefined) {
+      // 스마트스토어 62열 양식: 출고지 주소가 우리가게(106호)·주노몰(107호)로 갈린다
+      for (let r = headerIdx + 1; r < aoa.length; r++) {
+        const depot = str((aoa[r] || [])[col["출고지"]]).replace(/\s+/g, "");
+        if (!depot) continue;
+        if (depot.indexOf("106호") !== -1 || depot.indexOf("1층106") !== -1) return { detectedStore: STORE_URIGAGE, detectReason: "출고지 106호" };
+        if (depot.indexOf("107호") !== -1) return { detectedStore: STORE_JUNOMALL, detectReason: "출고지 107호" };
+      }
+      return storeEmptyDetect();
+    }
+    // 네이버페이 전체주문발주발송관리(64열) — 주노몰에는 없는 양식
+    if (col["몰관리코드"] !== undefined || col["가맹점 부담 할인액"] !== undefined) {
+      return { detectedStore: STORE_URIGAGE, detectReason: "네이버페이 양식" };
+    }
+    // 판매채널·출고지가 없는 신규주문(22열) — 주노몰 스마트스토어 양식
+    if (col["판매채널"] === undefined && col["통합배송지"] !== undefined) {
+      return { detectedStore: STORE_JUNOMALL, detectReason: "스마트스토어 22열 양식" };
+    }
+    return storeEmptyDetect();
+  }
+
   function parseLotteOn(aoa) {
     let headerIdx = -1;
     let col = {};
@@ -4469,7 +4560,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         extraConfig: ""
       });
     }
-    return { market: "롯데ON", rows };
+    return { market: "롯데ON", rows, detectedStore: STORE_URIGAGE, detectReason: "롯데ON (우리가게 전용)" };
   }
 
   function parseNaver(aoa) {
@@ -4510,7 +4601,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         memo: str(row[col["배송메세지"]])
       });
     }
-    return { market: "네이버", rows };
+    const storeDetect = detectNaverStore(aoa, headerIdx, col);
+    return { market: "네이버", rows, detectedStore: storeDetect.detectedStore, detectReason: storeDetect.detectReason };
   }
 
   function parseGmarketAuction(aoa) {
@@ -4529,11 +4621,18 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const rows = [];
     let hasGmarket = false;
     let hasAuction = false;
+    let storeHit = null;
+    let storeMixed = false;
     for (let r = headerIdx + 1; r < aoa.length; r++) {
       const row = aoa[r] || [];
       const recipient = str(row[col["수령인명"]]);
       if (!recipient) continue;
       const sellerId = str(row[col["판매아이디"]]);
+      const sellerDetect = detectStoreFromSellerId(sellerId);
+      if (sellerDetect) {
+        if (!storeHit) storeHit = sellerDetect;
+        else if (storeHit.detectedStore !== sellerDetect.detectedStore) storeMixed = true;
+      }
       let market = "지마켓/옥션";
       if (/옥션|auction/i.test(sellerId)) {
         market = "옥션";
@@ -4564,10 +4663,11 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     let fileMarket = "지마켓/옥션";
     if (hasGmarket && !hasAuction) fileMarket = "지마켓";
     else if (hasAuction && !hasGmarket) fileMarket = "옥션";
-    return { market: fileMarket, rows };
+    const gd = storeMixed ? storeEmptyDetect() : (storeHit || storeEmptyDetect());
+    return { market: fileMarket, rows, detectedStore: gd.detectedStore, detectReason: gd.detectReason };
   }
 
-  function parse11st(aoa) {
+  function parse11st(aoa, fileName) {
     let headerIdx = -1;
     let col = {};
     for (let r = 0; r < Math.min(aoa.length, 8); r++) {
@@ -4605,7 +4705,24 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         extraConfig: ""
       });
     }
-    return { market: "11번가", rows };
+    // 11번가 판별: 판매자/공급업체 값(kimgs91=우리가게) · 없으면 사업자번호 파일명(24369142=우리가게 / 59637533=주노몰)
+    let gd = storeEmptyDetect();
+    if (col["판매자/공급업체"] !== undefined) {
+      const sc = col["판매자/공급업체"];
+      for (let r = headerIdx + 1; r < aoa.length; r++) {
+        const v = str((aoa[r] || [])[sc]);
+        if (!v) continue;
+        const low = v.toLowerCase().replace(/\s+/g, "");
+        if (low.indexOf("kimgs91") !== -1) { gd = { detectedStore: STORE_URIGAGE, detectReason: "11번가 " + v }; break; }
+        if (low.replace(/0/g, "o").indexOf("junomall") !== -1) { gd = { detectedStore: STORE_JUNOMALL, detectReason: "11번가 " + v }; break; }
+      }
+    } else {
+      const fn = str(fileName);
+      if (/^24369142[_\-.\s]/.test(fn)) gd = { detectedStore: STORE_URIGAGE, detectReason: "11번가 24369142" };
+      else if (/^59637533[_\-.\s]/.test(fn)) gd = { detectedStore: STORE_JUNOMALL, detectReason: "11번가 59637533" };
+      else gd = { detectedStore: STORE_JUNOMALL, detectReason: "11번가 주노몰 양식(14열)" };
+    }
+    return { market: "11번가", rows, detectedStore: gd.detectedStore, detectReason: gd.detectReason };
   }
 
   // Coupang option names sometimes bundle the quantity: option "반투명 2개" with 구매수(수량) 1 means 2 pieces.
@@ -4670,7 +4787,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         extraConfig: ""
       });
     }
-    return { market: "쿠팡", rows };
+    return { market: "쿠팡", rows, detectedStore: null, detectReason: "" };
   }
 
   function parseTalkStore(aoa) {
@@ -4710,7 +4827,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         extraConfig: str(row[col["추가상품명"]])
       });
     }
-    return { market: "톡스토어", rows };
+    return { market: "톡스토어", rows, detectedStore: STORE_JUNOMALL, detectReason: "톡스토어 (주노몰 전용)" };
   }
 
   function parseConvertedAggregate(aoa) {
@@ -4751,13 +4868,13 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return { market: marketLabel, rows, isConvertedAggregate: true };
   }
 
-  function parseWorkbook(wb) {
+  function parseWorkbook(wb, fileName) {
     const parsers = [parseNaver, parseGmarketAuction, parse11st, parseCoupang, parseTalkStore, parseLotteOn];
     for (const sheetName of wb.SheetNames) {
       const ws = wb.Sheets[sheetName];
       const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
       for (const fn of parsers) {
-        const res = fn(aoa);
+        const res = fn(aoa, fileName);
         if (res && res.rows.length > 0) return res;
       }
     }
@@ -4772,6 +4889,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   }
 
   function rebuildShipments() {
+    cjRecomputeStore();
     const merge = document.getElementById("mergeBundles").checked;
     const defaultQty = Math.max(1, parseInt(document.getElementById("defaultQty").value, 10) || 1);
     const payCond = document.getElementById("payCond").value.trim();
@@ -4874,6 +4992,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     uploadedFiles.forEach(f => {
       const pill = document.createElement("div");
       pill.className = "file-pill" + (f.error ? " error" : "");
+      if (!f.error && f.detectedStore) pill.title = (STORE_LABEL[f.detectedStore] || "") + (f.detectReason ? " · " + f.detectReason : "");
       const tag = document.createElement("span");
       tag.className = "market-tag";
       tag.textContent = f.error ? "미지원 양식" : `${f.market} ${f.rows.length}건`;
@@ -5598,7 +5717,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
           }
         }
         const wb = XLSX.read(dataToRead, { type: "array" });
-        const parsed = parseWorkbook(wb);
+        const parsed = parseWorkbook(wb, file.name);
         if (!parsed) {
           unknownCount++;
           uploadedFiles.push({ id: Math.random().toString(36).slice(2), name: file.name, error: true });
@@ -5612,6 +5731,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
             name: file.name,
             market: parsed.market,
             rows: parsed.rows,
+            detectedStore: parsed.detectedStore || null,
+            detectReason: parsed.detectReason || "",
             error: false,
             // v8 자동 백업용 원본 파일 바이트 (올린 그대로 — 암호화된 엑셀이면 암호화된 그대로)
             _raw: { name: file.name, mimeType: file.type || "", bytes: new Uint8Array(buf) }
@@ -5658,13 +5779,15 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       showNotice("아직 등록되지 않은 마켓 양식이에요. 아래 '다른 마켓 양식 추가 요청'으로 샘플 파일을 보내주시면 바로 추가해 드릴게요!", "warn");
     }
     // v8: 변환 완료된 원본 파일을 드라이브 01_원본에 비차단 자동 백업 (실패해도 변환·차감은 그대로)
-    if (newlyAdded.length > 0 && typeof cjBackupOriginals === "function") {
+    //     가게를 물어보는 중(pending)이면 고른 뒤에 cjPickStore에서 백업을 시작한다
+    if (newlyAdded.length > 0 && !storeState.pending && typeof cjBackupOriginals === "function") {
       try { cjBackupOriginals(newlyAdded).catch(() => {}); } catch (e) {}
     }
   }
 
   function downloadExcel() {
     if (!shipments.length) return;
+    if (storeState.pending) { cjOpenStoreAsk(storeState.askKind); return; }
     const senderName = document.getElementById("senderName").value.trim();
     const senderPhone = document.getElementById("senderPhone").value.trim();
     const senderMobile = document.getElementById("senderMobile").value.trim();
@@ -5892,6 +6015,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   function downloadAllOrdersExcel() {
     if (!shipments.length) return;
+    if (storeState.pending) { cjOpenStoreAsk(storeState.askKind); return; }
     const senderName = document.getElementById("senderName").value.trim();
     const senderPhone = document.getElementById("senderPhone").value.trim();
     const senderMobile = document.getElementById("senderMobile").value.trim();
@@ -6450,46 +6574,243 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     dict: null, linkNotice: ""
   };
 
-  // ===== 사업체 전환 [주노몰 | 우리가게] — localStorage(cj_cfg_company) 저장 · 기본 주노몰 =====
+  // ===== 가게(사업체) 자동 판별 — 올린 파일을 보고 정한다 (수동 스위치 없음) =====
+  //   · 근거가 확실한 한쪽만 → 자동 적용 (보내는이·차감 태그·01_원본 폴더가 그 가게로 바뀐다)
+  //   · 근거가 없는 파일만(쿠팡 등) / 주노몰·우리가게가 섞임 → 모달로 물어보고, 고른 가게로 적용
+  //   · localStorage cj_cfg_company 는 마지막 저장값(기본 가게)으로 그대로 보존한다
+  const storeState = {
+    company: null,      // 지금 적용된 가게 ("주노몰" | "우리가게")
+    source: "default",  // "default"(파일 없음) | "auto"(자동 판별) | "picked"(물어보고 선택) | "ask"(선택 대기)
+    detected: null,     // 배치 종합: "junomall" | "urigage" | null
+    askKind: null,      // "conflict"(양쪽 섞임) | "none"(판별 근거 없음) | null
+    pending: false,     // 아직 어느 가게인지 선택하지 않음
+    key: "",            // 판별 기준이 된 파일 묶음 키
+    pick: null,         // { key, company } — 같은 파일 묶음에 대해 사용자가 고른 가게
+    reasons: [],        // [{ label, count }] 자동 판별 근거
+    solvedKind: null,   // 물어보고 고른 경우 그 사유
+    dismissedKey: ""    // 모달을 닫아 둔 파일 묶음 키 (같은 묶음이면 다시 띄우지 않음)
+  };
+  const storeModal = document.getElementById("storeModal");
+
   function cjReadCompany() {
     try { return localStorage.getItem(COMPANY_CFG_KEY) === "우리가게" ? "우리가게" : "주노몰"; } catch (e) { return "주노몰"; }
   }
-  function cjWriteCompany(name) {
-    const v = name === "우리가게" ? "우리가게" : "주노몰";
-    try { localStorage.setItem(COMPANY_CFG_KEY, v); } catch (e) {}
-    return v;
+  function cjCompany() {
+    return storeState.company || cjReadCompany();
   }
-  function cjCompany() { return cjReadCompany(); }
-  function cjSetCompany(name) {
+  function cjStoreReasonSummary(files) {
+    const map = {};
+    const order = [];
+    for (const f of files) {
+      const label = str(f.detectReason) || (f.detectedStore === STORE_URIGAGE ? "우리가게 양식" : "주노몰 양식");
+      if (!Object.prototype.hasOwnProperty.call(map, label)) { map[label] = 0; order.push(label); }
+      map[label]++;
+    }
+    return order.map(label => ({ label: label, count: map[label] }));
+  }
+  function cjBatchStoreKey() {
+    return uploadedFiles.map(f => f.id + ":" + (f.error ? "err" : (f.detectedStore || "-"))).join("|");
+  }
+  function cjApplyStoreCompany(name) {
+    const co = name === "우리가게" ? "우리가게" : "주노몰";
     const prev = cjCompany();
+    if (prev === co) {
+      storeState.company = co;
+      updateStoreBar();
+      return co;
+    }
     // 지금 화면의 보내는이 값을 떠나는 사업체의 값으로 저장해 두고, 새 사업체의 보내는이로 바꾼다
     cjSaveSenderInputsTo(prev);
-    const co = cjWriteCompany(name);
-    cjUpdateCompanyUI();
+    storeState.company = co;
     cjApplySenderInputs(co);
-    if (prev !== co && deductUI.open) {
+    updateStoreBar();
+    if (deductUI.open) {
       if (deductUI.phase === "preview" && !deductUI.busy && !deductUI.dirty) cjRunPreview(false);
       else cjRenderDeductModal();
     }
     return co;
   }
-  function cjUpdateCompanyUI() {
+
+  function updateStoreBar() {
+    const bar = document.getElementById("storeBar");
+    const badge = document.getElementById("storeBadge");
+    const text = document.getElementById("storeText");
+    const pickBtn = document.getElementById("storePickBtn");
+    if (!bar || !badge || !text || !pickBtn) return;
     const co = cjCompany();
-    const juno = document.getElementById("coBtnJuno");
-    const woori = document.getElementById("coBtnWoori");
-    if (juno) { juno.className = "co-btn" + (co === "주노몰" ? " active" : ""); juno.setAttribute("aria-pressed", co === "주노몰" ? "true" : "false"); }
-    if (woori) { woori.className = "co-btn" + (co === "우리가게" ? " active" : ""); woori.setAttribute("aria-pressed", co === "우리가게" ? "true" : "false"); }
-    const hint = document.getElementById("coHint");
-    if (hint) hint.innerHTML = co === "우리가게"
-      ? "<b>우리가게</b> 판매 차감 · 원본 백업 → <b>우리가게 01_원본</b>"
-      : "<b>주노몰</b> 판매 차감 · 원본 백업 → <b>주노몰 01_원본</b>";
+    const isWoori = co === "우리가게";
+    if (storeState.pending) {
+      bar.setAttribute("data-store", "ask");
+      bar.setAttribute("data-source", "ask");
+      badge.hidden = false;
+      badge.className = "store-badge ask";
+      badge.textContent = "?";
+      text.innerHTML = "<b>어느 가게 주문인지 확인이 필요해요</b> — " +
+        (storeState.askKind === "conflict" ? "주노몰·우리가게 파일이 섞여 있어요" : "파일만으로는 가게를 판별할 수 없어요");
+      pickBtn.hidden = false;
+      pickBtn.textContent = "가게 선택";
+      return;
+    }
+    if (storeState.source === "auto" || storeState.source === "picked") {
+      bar.setAttribute("data-store", isWoori ? "urigage" : "junomall");
+      bar.setAttribute("data-source", storeState.source);
+      badge.hidden = false;
+      badge.className = "store-badge " + (isWoori ? "woori" : "juno");
+      badge.textContent = co;
+      if (storeState.source === "auto") {
+        const reasonTxt = (storeState.reasons || []).map(x => x.label + (x.count > 1 ? " " + x.count : "")).join(" · ");
+        text.innerHTML = "자동 판별 · " + escapeHtml(reasonTxt);
+      } else {
+        text.innerHTML = "직접 선택 · " + (storeState.solvedKind === "conflict" ? "두 가게 파일이 섞여 있어서" : "자동 판별 근거가 없어서") + " 골랐어요";
+      }
+      pickBtn.hidden = true;
+      pickBtn.textContent = "가게 선택";
+      return;
+    }
+    bar.setAttribute("data-store", "");
+    bar.setAttribute("data-source", "default");
+    badge.hidden = true;
+    badge.className = "store-badge";
+    badge.textContent = "";
+    text.innerHTML = "파일을 올리면 주노몰·우리가게를 자동으로 판별해요";
+    pickBtn.hidden = true;
+    pickBtn.textContent = "가게 선택";
   }
-  function cjBindCompanySwitch() {
-    const juno = document.getElementById("coBtnJuno");
-    const woori = document.getElementById("coBtnWoori");
-    if (juno) juno.addEventListener("click", () => cjSetCompany("주노몰"));
-    if (woori) woori.addEventListener("click", () => cjSetCompany("우리가게"));
-    cjUpdateCompanyUI();
+
+  function cjStoreAskFileRow(f) {
+    let tag = "판별 불가", cls = "";
+    if (f.error) { tag = "미지원 양식"; }
+    else if (f.detectedStore === STORE_URIGAGE) { tag = "우리가게"; cls = "woori"; }
+    else if (f.detectedStore === STORE_JUNOMALL) { tag = "주노몰"; cls = "juno"; }
+    const why = (!f.error && f.detectReason) ? " · " + f.detectReason : "";
+    return '<div class="sm-file"><span class="n">' + escapeHtml(f.name) + '</span><span class="t ' + cls + '">' + escapeHtml(tag + why) + "</span></div>";
+  }
+
+  function cjOpenStoreAsk(kind) {
+    if (!storeModal) return;
+    if (kind) storeState.askKind = kind;
+    const conflict = storeState.askKind === "conflict";
+    const title = document.getElementById("storeAskTitle");
+    const sub = document.getElementById("storeAskSub");
+    const body = document.getElementById("storeAskBody");
+    const foot = document.getElementById("storeAskFoot");
+    if (title) title.textContent = conflict ? "주노몰과 우리가게 파일이 섞여 있어요" : "어느 가게 주문인가요?";
+    if (sub) sub.textContent = conflict
+      ? "한쪽 가게를 고르면 그 가게 기준(보내는이·재고 차감·01_원본 백업)으로 처리해요."
+      : "올린 파일만으로는 주노몰·우리가게를 확실히 판별할 수 없어요. 어느 가게 주문인지 골라 주세요.";
+    const parts = [];
+    if (uploadedFiles.length) {
+      parts.push('<div class="dm-sec-title"><span style="font-size:13.5px;font-weight:800;color:var(--text);">올린 파일</span><span>' + uploadedFiles.length + "개</span></div>");
+      parts.push('<div class="sm-files">' + uploadedFiles.map(cjStoreAskFileRow).join("") + "</div>");
+    }
+    if (conflict) {
+      parts.push('<div class="dm-warn">주노몰·우리가게 파일이 섞여 있어요. 고른 가게 기준으로 모든 파일이 처리되니, 다른 가게 파일은 ×로 빼고 다시 올려 주세요.</div>');
+    } else {
+      parts.push('<div class="dm-subhint">쿠팡 주문 파일은 파일 안에 판매자 정보가 없어서 자동으로 가게를 알 수 없어요.</div>');
+    }
+    if (body) body.innerHTML = parts.join("");
+    if (foot) {
+      foot.innerHTML = '<div class="sm-btns">' +
+        '<button type="button" class="sm-btn-juno" id="storePickJuno">주노몰</button>' +
+        '<button type="button" class="sm-btn-woori" id="storePickWoori">우리가게</button>' +
+        "</div>";
+    }
+    const bj = document.getElementById("storePickJuno");
+    const bw = document.getElementById("storePickWoori");
+    if (bj) bj.addEventListener("click", () => cjPickStore("주노몰"));
+    if (bw) bw.addEventListener("click", () => cjPickStore("우리가게"));
+    storeModal.hidden = false;
+  }
+
+  function cjCloseStoreAsk() {
+    if (storeModal) storeModal.hidden = true;
+  }
+
+  function cjPickStore(name) {
+    const co = name === "우리가게" ? "우리가게" : "주노몰";
+    storeState.pick = { key: cjBatchStoreKey(), company: co };
+    storeState.pending = false;
+    storeState.detected = co === "우리가게" ? STORE_URIGAGE : STORE_JUNOMALL;
+    storeState.solvedKind = storeState.askKind || storeState.solvedKind || "none";
+    storeState.askKind = null;
+    storeState.source = "picked";
+    storeState.reasons = [];
+    cjCloseStoreAsk();
+    cjApplyStoreCompany(co);
+    updateStoreBar();
+    // 물어보느라 미뤄 둔 01_원본 자동 백업이 있으면 이제 시작
+    if (typeof cjBackupOriginals === "function") {
+      const pending = uploadedFiles.filter(f => f && f._raw && f._raw.bytes && !f._raw.backedUp);
+      if (pending.length) { try { cjBackupOriginals(pending).catch(() => {}); } catch (e) {} }
+    }
+    return co;
+  }
+
+  function cjRecomputeStore(opt) {
+    const valid = uploadedFiles.filter(f => !f.error && f.rows);
+    const jf = valid.filter(f => f.detectedStore === STORE_JUNOMALL);
+    const uf = valid.filter(f => f.detectedStore === STORE_URIGAGE);
+    const key = cjBatchStoreKey();
+    let askKind = null;
+    let nextCompany = null, source = "default", detected = null, reasons = [];
+    if (jf.length && !uf.length) { nextCompany = "주노몰"; source = "auto"; detected = STORE_JUNOMALL; reasons = cjStoreReasonSummary(jf); }
+    else if (uf.length && !jf.length) { nextCompany = "우리가게"; source = "auto"; detected = STORE_URIGAGE; reasons = cjStoreReasonSummary(uf); }
+    else if (jf.length && uf.length) { askKind = "conflict"; }
+    else if (valid.length) { askKind = "none"; }
+
+    if (askKind) {
+      if (storeState.pick && storeState.pick.key === key) {
+        nextCompany = storeState.pick.company;
+        storeState.solvedKind = askKind;
+        storeState.askKind = null;
+        storeState.pending = false;
+        storeState.key = key;
+        storeState.detected = nextCompany === "우리가게" ? STORE_URIGAGE : STORE_JUNOMALL;
+        storeState.source = "picked";
+        storeState.reasons = [];
+        cjCloseStoreAsk();
+        cjApplyStoreCompany(nextCompany);
+        updateStoreBar();
+        return false;
+      }
+      // 자동 가정 금지 — 물어본다 (모달을 닫아 둔 같은 파일 묶음이면 다시 띄우지 않음)
+      storeState.pending = true;
+      storeState.askKind = askKind;
+      storeState.source = "ask";
+      storeState.detected = null;
+      storeState.reasons = [];
+      storeState.key = key;
+      updateStoreBar();
+      if ((!opt || opt.ask !== false) && storeState.dismissedKey !== key) cjOpenStoreAsk(askKind);
+      return true;
+    }
+
+    if (!nextCompany) { nextCompany = cjReadCompany(); source = "default"; detected = null; reasons = []; }
+    storeState.pending = false;
+    storeState.askKind = null;
+    storeState.detected = detected;
+    storeState.source = source;
+    storeState.reasons = reasons;
+    storeState.key = key;
+    if (source !== "picked") storeState.solvedKind = null;
+    cjCloseStoreAsk();
+    cjApplyStoreCompany(nextCompany);
+    updateStoreBar();
+    return false;
+  }
+
+  function cjBindStoreUI() {
+    const pickBtn = document.getElementById("storePickBtn");
+    if (pickBtn) pickBtn.addEventListener("click", () => cjOpenStoreAsk(storeState.askKind || "none"));
+    const closeBtn = document.getElementById("storeAskCloseBtn");
+    if (closeBtn) closeBtn.addEventListener("click", () => {
+      storeState.dismissedKey = storeState.key;
+      cjCloseStoreAsk();
+    });
+    if (storeModal) storeModal.addEventListener("click", e => {
+      if (e.target === storeModal) { storeState.dismissedKey = storeState.key; cjCloseStoreAsk(); }
+    });
+    updateStoreBar();
   }
 
   // 차감 컨텍스트 — 사업체([주노몰|우리가게]) × 구분([일반 판매|로켓그로스])
@@ -7092,6 +7413,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   async function cjDeductStart(preGroups) {
     if (deductUI.busy) return;
+    if (storeState.pending) { cjOpenStoreAsk(storeState.askKind); return; }
     if (!shipments.length) {
       showNotice("먼저 주문 엑셀을 올려 변환해 주세요.", "warn");
       return;
@@ -8011,6 +8333,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape") return;
+      if (storeModal && !storeModal.hidden) { storeState.dismissedKey = storeState.key; cjCloseStoreAsk(); return; }
       if (linkUI.open) { cjCloseLinkModal(); return; }
       if (deductUI.open && !deductUI.busy) cjCloseDeductModal();
     });
@@ -8098,6 +8421,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   async function cjBackupOriginals(files) {
     if (backupUI.busy) return;
+    if (storeState.pending) return;
     if (!cjBackupEnabled()) return;
     const targets = (files || []).filter(f => f && f._raw && f._raw.bytes && !f._raw.backedUp);
     if (!targets.length) return;
@@ -8218,11 +8542,12 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     mergedOrderCount = 0;
     renderFiles();
     render();
+    cjRecomputeStore({ ask: false });
     hideNotice();
   });
 
   loadSettingsUI();
-  cjBindCompanySwitch();
+  cjBindStoreUI();
   updateDictSummary();
   renderHistoryList();
   renderDictList();
