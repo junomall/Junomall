@@ -2347,6 +2347,7 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
   var LIVE_STOCK = { busy: false, lastAttempt: 0 };
   var LIVE_VIEW_ONLY_MSG = "보기 전용 링크에서는 실시간 재고를 불러올 수 없어요. 저장된 재고를 보여 드려요.";
   var LIVE_FAIL_MSG = "실시간 재고를 불러오지 못했어요. 저장된 재고를 보여 드려요.";
+  var LIVE_AUTH_MSG = "인증값을 입력하면 실시간 재고를 불러올 수 있어요. 왼쪽 아래 🔑 인증을 눌러 주세요.";
 
   function liveQtyOf(dict, code) {
     if (!dict || !code) return 0;
@@ -2459,8 +2460,68 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
     if (t && text != null) t.textContent = text;
   }
 
+  // 실시간 재고 직접 조회용 인증값
+  // - GitHub Pages 공개 빌드: 왼쪽 아래 🔑 인증으로 저장한 값(window.JM_AUTH · localStorage)
+  // - PC용 HTML(file://) · 미니앱: 페이지에 심긴 값(DEDUCT_TOKEN)
+  function liveDirectToken() {
+    try {
+      if (window.JM_AUTH && typeof window.JM_AUTH.get === "function") {
+        var jt = String(window.JM_AUTH.get() || "").trim();
+        if (jt) return jt;
+      }
+    } catch (e) {}
+    try {
+      if (typeof DEDUCT_TOKEN !== "undefined" && DEDUCT_TOKEN) return String(DEDUCT_TOKEN).trim();
+    } catch (e) {}
+    return "";
+  }
+
+  // Apps Script v3 GET 직접 호출 (Flask 백엔드가 없는 곳: PC용 HTML file:// · GitHub Pages)
+  function directLiveStock(info, silent) {
+    var tok = liveDirectToken();
+    if (!tok) {
+      LIVE_STOCK.busy = false;
+      LIVE_STOCK.lastAttempt = 0;
+      setLiveUi("off", "저장된 재고");
+      if (!silent) showToast(LIVE_AUTH_MSG);
+      if (window.JM_AUTH && typeof window.JM_AUTH.open === "function") {
+        window.JM_AUTH.open({ warn: LIVE_AUTH_MSG });
+      }
+      return;
+    }
+    callJson(DEDUCT_URL + "?token=" + encodeURIComponent(tok), { method: "GET", cache: "no-store" }, function (err, data) {
+      finishLiveStock(info, "direct", silent, err, data);
+    });
+  }
+
+  function finishLiveStock(info, source, silent, err, data) {
+    LIVE_STOCK.busy = false;
+    if (source === "direct" && data && data.error === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+    if (err || !data || data.ok !== true) {
+      setLiveUi("off", "저장된 재고");
+      if (!silent) {
+        if (source === "direct" && data && data.error === "unauthorized") showToast(LIVE_AUTH_MSG);
+        else if (info.mode === "http" && err && err.kind === "network") showToast(LIVE_VIEW_ONLY_MSG);
+        else showToast(LIVE_FAIL_MSG);
+      }
+      return;
+    }
+    var dict = source === "direct" ? stockDictFromAppsScript(data) : data.qty;
+    var stamp = liveStampOf(source === "direct" ? null : data);
+    if (applyLiveStock(dict, stamp) <= 0) {
+      setLiveUi("off", "저장된 재고");
+      if (!silent) showToast(LIVE_FAIL_MSG);
+      return;
+    }
+    setLiveUi("ok", "실시간 " + stamp + " 기준");
+    if (!silent) showToast("실시간 재고로 새로고침했어요");
+  }
+
   function refreshLiveStock(silent) {
-    if (LIVE_STOCK.busy) return;
+    if (LIVE_STOCK.busy) {
+      if (!silent) showToast("이미 실시간 재고를 불러오는 중이에요…");
+      return;
+    }
     var info = deductLocation();
     if (info.mode !== "http" && info.mode !== "file") { setLiveUi("off", "저장된 재고"); return; }
     if (info.mode === "http" && isViewOnlyPath(info.path)) {
@@ -2472,31 +2533,16 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
     LIVE_STOCK.lastAttempt = Date.now();
     setLiveUi("busy", silent ? null : "불러오는 중…");
 
-    var done = function (err, data) {
-      LIVE_STOCK.busy = false;
-      if (data && data.error === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
-      if (err || !data || data.ok !== true) {
-        setLiveUi("off", "저장된 재고");
-        if (!silent) showToast((info.mode === "http" && err && err.kind === "network") ? LIVE_VIEW_ONLY_MSG : LIVE_FAIL_MSG);
-        return;
-      }
-      var dict = info.mode === "file" ? stockDictFromAppsScript(data) : data.qty;
-      var stamp = liveStampOf(info.mode === "file" ? null : data);
-      if (applyLiveStock(dict, stamp) <= 0) {
-        setLiveUi("off", "저장된 재고");
-        if (!silent) showToast(LIVE_FAIL_MSG);
-        return;
-      }
-      setLiveUi("ok", "실시간 " + stamp + " 기준");
-      if (!silent) showToast("실시간 재고로 새로고침했어요");
-    };
-
     if (info.mode === "file") {
-      // PC용 HTML(file://): Apps Script v3 GET (ACAO * → CORS 허용) → items 를 {코드: 수량} 으로 압축
-      callJson(DEDUCT_URL + "?token=" + encodeURIComponent(deductToken()), { method: "GET", cache: "no-store" }, done);
-    } else {
-      callJson("api/stock", { method: "GET", cache: "no-store" }, done);
+      // PC용 HTML(file://) · GitHub Pages(github.io → transform_rocket 이 file 모드로 보냄): Apps Script v3 GET 직접
+      // → items 를 {코드: 수량} 으로 압축. GitHub Pages 에서는 저장된 1회 인증값(window.JM_AUTH)을 사용.
+      directLiveStock(info, silent);
+      return;
     }
+    // 폰 미니앱(http): Flask 백엔드 api/stock → {코드: 수량}
+    callJson("api/stock", { method: "GET", cache: "no-store" }, function (err, data) {
+      finishLiveStock(info, "api", silent, err, data);
+    });
   }
 
   function cardHeadHtml(it, statusHtml, tipText) {
@@ -3927,7 +3973,7 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
 })();
 
   // ---------------- 재고에서 차감 (Apps Script v3 deduct) ----------------
-  function deductToken() { try { return window.JM_AUTH ? window.JM_AUTH.get() : ""; } catch (e) { return ""; } }
+  // 공개 GitHub Pages용: 인증값은 브라우저 localStorage(window.JM_AUTH)에서 읽습니다. (하드코딩 토큰 없음)
   var DEDUCT_URL = "https://script.google.com/macros/s/AKfycbxIsHRSDPf-lilFWXt_xiV5qu8_vunoswPuJtYYOhFXAtY0WevvpU5vnC5s-hov_0H-Fw/exec";
   var DEDUCT_REASON = "로켓그로스 입고";
   var DEDUCT_LOG_TYPE = "출고";
@@ -4399,8 +4445,16 @@ window.INV_STOCK_MAP = {"60732817":{"qty":685,"kind":"set","label":"지포 오�
     };
 
     if (info.mode === "file") {
+      var dtok = liveDirectToken();
+      if (!dtok) {
+        deduct.busy = false;
+        syncDeductButtons();
+        renderDeductError("인증값을 먼저 입력해 주세요. 왼쪽 아래 🔑 인증에서 입력할 수 있어요.");
+        if (window.JM_AUTH && typeof window.JM_AUTH.open === "function") window.JM_AUTH.open({ warn: "재고 차감은 인증값을 입력하면 쓸 수 있어요." });
+        return;
+      }
       var body = {
-        token: deductToken(),
+        token: dtok,
         action: "deduct",
         date: payload.date,
         reason: payload.reason,
