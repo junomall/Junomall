@@ -5582,6 +5582,162 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return `${y}${mo}${da}`;
   }
 
+  // ── 주노몰_전체주문.xlsx 양식 (드라이브 원본과 100% 동일) ────────────────────────────
+  // 드라이브 원본(주노몰_전체주문.xlsx)의 OOXML을 그대로 옮겨 와: 시트 이름·헤더 22열·Calibri 10 글꼴·
+  // 텍스트 서식(H,I,J,Q,R,S)·운송장번호 가운데 정렬(U)·열 너비/숨김·틀 고정(1행)·자동 필터·
+  // 상태 드롭다운(A)·6색 조건부 서식·행 높이·인쇄 설정까지 같은 파일을 만든다.
+  const ALLORDER_HEADERS = [
+    "상태", "주문경로", "주문날짜", "발송날짜", "비고",
+    "출고번호", "받는분", "받는분전화", "받는분핸드폰", "우편번호",
+    "주소", "상품명", "송장수량", "지불조건", "특이사항",
+    "보내는이", "보내는이전화", "보내는이핸드폰", "보내는이우편번호",
+    "보내는이총주소", "운송장번호", "추가 운송장번호"
+  ];
+  // 본문 셀 스타일 (styles.xml cellXfs): 6=Calibri 10 · 4=텍스트(@) · 2=가운데 정렬 · 3=기본
+  const ALLORDER_CELL_STYLES = [6, 6, 6, 6, 6, 6, 6, 4, 4, 4, 6, 6, 6, 6, 6, 6, 4, 4, 4, 6, 2, 6];
+  const ALLORDER_NUM_COLS = { 2: true, 12: true }; // C=주문날짜(숫자), M=송장수량(숫자)
+  const ALLORDER_COL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const ALLORDER_COLS_XML =
+    '<col width="7.22" customWidth="1" style="8" min="1" max="2"/>' +
+    '<col width="7.89" customWidth="1" style="8" min="3" max="3"/>' +
+    '<col width="7.78" customWidth="1" style="8" min="4" max="4"/>' +
+    '<col width="14.78" customWidth="1" style="8" min="5" max="5"/>' +
+    '<col hidden="1" width="6.56" customWidth="1" style="8" min="6" max="6"/>' +
+    '<col width="7.22" customWidth="1" style="8" min="7" max="7"/>' +
+    '<col width="9.220000000000001" customWidth="1" style="8" min="8" max="8"/>' +
+    '<col width="12.67" customWidth="1" style="8" min="9" max="9"/>' +
+    '<col width="5.89" customWidth="1" style="8" min="10" max="10"/>' +
+    '<col width="25.89" customWidth="1" style="8" min="11" max="11"/>' +
+    '<col width="29.89" customWidth="1" style="8" min="12" max="12"/>' +
+    '<col width="5.89" customWidth="1" style="8" min="13" max="13"/>' +
+    '<col hidden="1" width="5.89" customWidth="1" style="8" min="14" max="14"/>' +
+    '<col width="10.44" customWidth="1" style="8" min="15" max="15"/>' +
+    '<col hidden="1" width="7.22" customWidth="1" style="8" min="16" max="16"/>' +
+    '<col hidden="1" width="9.890000000000001" customWidth="1" style="8" min="17" max="19"/>' +
+    '<col hidden="1" width="28.56" customWidth="1" style="8" min="20" max="20"/>' +
+    '<col width="12.22" customWidth="1" style="8" min="21" max="21"/>';
+  const ALLORDER_CF_RULES =
+    '<cfRule type="expression" priority="1" dxfId="0"><formula>$A2="반품"</formula></cfRule>' +
+    '<cfRule type="expression" priority="2" dxfId="1"><formula>$A2="단순변심"</formula></cfRule>' +
+    '<cfRule type="expression" priority="3" dxfId="2"><formula>$A2="교환"</formula></cfRule>' +
+    '<cfRule type="expression" priority="4" dxfId="3"><formula>$A2="직송"</formula></cfRule>' +
+    '<cfRule type="expression" priority="5" dxfId="4"><formula>$A2="내일발송"</formula></cfRule>' +
+    '<cfRule type="expression" priority="6" dxfId="5"><formula>$A2="부분직송"</formula></cfRule>';
+  const ALLORDER_DV_LIST = '"정상,직송,부분직송,내일발송,반품,단순변심,교환"';
+  // 드라이브 원본의 고정 OOXML 부품 (styles.xml·theme1.xml·[Content_Types].xml·rels 는 원본 그대로)
+  const ALLORDER_STYLES_XML = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="0"/><fonts count="5"><font><name val="Calibri"/><color theme="1"/><sz val="12"/><scheme val="minor"/></font><font><name val="Calibri"/><color theme="1"/><sz val="10"/></font><font><name val="Calibri"/><color theme="1"/><sz val="12"/></font><font><name val="Calibri"/><color rgb="FF13211B"/><sz val="10"/></font><font><name val="Arial"/><color theme="1"/><sz val="11"/></font></fonts><fills count="3"><fill><patternFill/></fill><fill><patternFill patternType="lightGray"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor rgb="FFFFFFFF"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1" pivotButton="0" quotePrefix="0" xfId="0"><alignment vertical="bottom"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" pivotButton="0" quotePrefix="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyAlignment="1" pivotButton="0" quotePrefix="0" xfId="0"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" pivotButton="0" quotePrefix="0" xfId="0"/><xf numFmtId="49" fontId="1" fillId="0" borderId="0" pivotButton="0" quotePrefix="0" xfId="0"/><xf numFmtId="0" fontId="3" fillId="2" borderId="0" applyAlignment="1" pivotButton="0" quotePrefix="0" xfId="0"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" pivotButton="0" quotePrefix="0" xfId="0"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" applyAlignment="1" pivotButton="0" quotePrefix="0" xfId="0"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" pivotButton="0" quotePrefix="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="6"><dxf><font><b val="1"/><color rgb="FFB42318"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFD9D9"/><bgColor rgb="FFFFD9D9"/></patternFill></fill><border/></dxf><dxf><font><b val="1"/><color rgb="FFB54708"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0D6"/><bgColor rgb="FFFFF0D6"/></patternFill></fill><border/></dxf><dxf><font><b val="1"/><color rgb="FF075985"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/><bgColor rgb="FFE0F2FE"/></patternFill></fill><border/></dxf><dxf><font><b val="1"/><color rgb="FF137333"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFE6F4EA"/><bgColor rgb="FFE6F4EA"/></patternFill></fill><border/></dxf><dxf><font><b val="1"/><color rgb="FF9A6700"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFEF7E0"/><bgColor rgb="FFFEF7E0"/></patternFill></fill><border/></dxf><dxf><font><b val="1"/><color rgb="FF5B21B6"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor rgb="FFEDE9FE"/></patternFill></fill><border/></dxf></dxfs><colors><indexedColors><rgbColor rgb="00000000"/><rgbColor rgb="00FFFFFF"/><rgbColor rgb="00FF0000"/><rgbColor rgb="0000FF00"/><rgbColor rgb="000000FF"/><rgbColor rgb="00FFFF00"/><rgbColor rgb="00FF00FF"/><rgbColor rgb="0000FFFF"/><rgbColor rgb="00000000"/><rgbColor rgb="00FFFFFF"/><rgbColor rgb="00FF0000"/><rgbColor rgb="0000FF00"/><rgbColor rgb="000000FF"/><rgbColor rgb="00FFFF00"/><rgbColor rgb="00FF00FF"/><rgbColor rgb="0000FFFF"/><rgbColor rgb="00800000"/><rgbColor rgb="00008000"/><rgbColor rgb="00000080"/><rgbColor rgb="00808000"/><rgbColor rgb="00800080"/><rgbColor rgb="00008080"/><rgbColor rgb="00C0C0C0"/><rgbColor rgb="00808080"/><rgbColor rgb="009999FF"/><rgbColor rgb="00993366"/><rgbColor rgb="00FFFFCC"/><rgbColor rgb="00CCFFFF"/><rgbColor rgb="00660066"/><rgbColor rgb="00FF8080"/><rgbColor rgb="000066CC"/><rgbColor rgb="00CCCCFF"/><rgbColor rgb="00000080"/><rgbColor rgb="00FF00FF"/><rgbColor rgb="00FFFF00"/><rgbColor rgb="0000FFFF"/><rgbColor rgb="00800080"/><rgbColor rgb="00800000"/><rgbColor rgb="00008080"/><rgbColor rgb="000000FF"/><rgbColor rgb="0000CCFF"/><rgbColor rgb="00CCFFFF"/><rgbColor rgb="00CCFFCC"/><rgbColor rgb="00FFFF99"/><rgbColor rgb="0099CCFF"/><rgbColor rgb="00FF99CC"/><rgbColor rgb="00CC99FF"/><rgbColor rgb="00FFCC99"/><rgbColor rgb="003366FF"/><rgbColor rgb="0033CCCC"/><rgbColor rgb="0099CC00"/><rgbColor rgb="00FFCC00"/><rgbColor rgb="00FF9900"/><rgbColor rgb="00FF6600"/><rgbColor rgb="00666699"/><rgbColor rgb="00969696"/><rgbColor rgb="00003366"/><rgbColor rgb="00339966"/><rgbColor rgb="00003300"/><rgbColor rgb="00333300"/><rgbColor rgb="00993300"/><rgbColor rgb="00993366"/><rgbColor rgb="00333399"/><rgbColor rgb="00333333"/></indexedColors></colors></styleSheet>`;
+  const ALLORDER_THEME_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="Sheets"><a:themeElements><a:clrScheme name="Sheets"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="000000"/></a:dk2><a:lt2><a:srgbClr val="FFFFFF"/></a:lt2><a:accent1><a:srgbClr val="4F81BD"/></a:accent1><a:accent2><a:srgbClr val="C0504D"/></a:accent2><a:accent3><a:srgbClr val="9BBB59"/></a:accent3><a:accent4><a:srgbClr val="8064A2"/></a:accent4><a:accent5><a:srgbClr val="4BACC6"/></a:accent5><a:accent6><a:srgbClr val="F79646"/></a:accent6><a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="0000FF"/></a:folHlink></a:clrScheme><a:fontScheme name="Sheets"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface="Calibri"/><a:cs typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface="Calibri"/><a:cs typeface="Calibri"/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:lumMod val="110000"/><a:satMod val="105000"/><a:tint val="67000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="103000"/><a:tint val="73000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="109000"/><a:tint val="81000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:satMod val="103000"/><a:lumMod val="102000"/><a:tint val="94000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:satMod val="110000"/><a:lumMod val="100000"/><a:shade val="100000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="99000"/><a:satMod val="120000"/><a:shade val="78000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln><a:ln w="12700" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln><a:ln w="19050" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad="57150" dist="19050" dir="5400000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="63000"/></a:srgbClr></a:outerShdw></a:effectLst></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:tint val="95000"/><a:satMod val="170000"/></a:schemeClr></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:tint val="93000"/><a:satMod val="150000"/><a:shade val="98000"/><a:lumMod val="102000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:tint val="98000"/><a:satMod val="130000"/><a:shade val="90000"/><a:lumMod val="103000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:shade val="63000"/><a:satMod val="120000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
+  const ALLORDER_CONTENT_TYPES = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>`;
+  const ALLORDER_WB_RELS = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml" Id="rId1"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml" Id="rId2"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml" Id="rId3"/></Relationships>`;
+  const ALLORDER_ROOT_RELS = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml" Id="rId1"/><Relationship Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml" Id="rId2"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml" Id="rId3"/></Relationships>`;
+  const ALLORDER_APP_XML = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel Compatible / 주노몰 송장·출고 관리</Application></Properties>`;
+
+  function allorderXmlText(v) {
+    return String(v == null ? "" : v)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function allorderCellXml(ref, style, kind, value) {
+    if (kind === "n") {
+      return Number.isFinite(value)
+        ? `<c r="${ref}" s="${style}" t="n"><v>${value}</v></c>`
+        : `<c r="${ref}" s="${style}" t="n"></c>`;
+    }
+    const text = value == null ? "" : String(value);
+    if (!text) return `<c r="${ref}" s="${style}" t="n"></c>`;
+    const sp = /^\s|\s$/.test(text) ? ' xml:space="preserve"' : "";
+    return `<c r="${ref}" s="${style}" t="inlineStr"><is><t${sp}>${allorderXmlText(text)}</t></is></c>`;
+  }
+  function buildAllOrderSheetXml(rows) {
+    const lastRow = rows.length + 1;
+    const maxRow = Math.max(1000, lastRow); // 원본처럼 1000행까지 빈 서식 행을 깔아 둔다
+    const out = [];
+    out.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n');
+    out.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');
+    out.push('<sheetPr><outlinePr summaryBelow="1" summaryRight="1"/><pageSetUpPr/></sheetPr>');
+    out.push(`<dimension ref="A1:Z${maxRow}"/>`);
+    out.push('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B3" sqref="B3"/></sheetView></sheetViews>');
+    out.push('<sheetFormatPr baseColWidth="8" defaultColWidth="11.22" defaultRowHeight="15" customHeight="1"/>');
+    out.push('<cols>' + ALLORDER_COLS_XML + '</cols>');
+    out.push('<sheetData>');
+    // 1행: 헤더 (A~V) + W~Z 빈 칸
+    {
+      let h = '<row r="1">';
+      for (let c = 0; c < 22; c++) {
+        h += allorderCellXml(ALLORDER_COL_LETTERS[c] + "1", c === 20 ? 2 : 6, "s", ALLORDER_HEADERS[c]);
+      }
+      for (let c = 22; c < 26; c++) h += `<c r="${ALLORDER_COL_LETTERS[c]}1" s="3" t="n"></c>`;
+      h += '</row>';
+      out.push(h);
+    }
+    // 2행~: 주문 데이터
+    for (let i = 0; i < rows.length; i++) {
+      const rn = i + 2;
+      const attrs = rn >= 20 ? ' ht="15.75" customHeight="1" s="8"' : "";
+      let rowXml = `<row r="${rn}"${attrs}>`;
+      const row = rows[i];
+      for (let c = 0; c < 22; c++) {
+        const ref = ALLORDER_COL_LETTERS[c] + rn;
+        const style = ALLORDER_CELL_STYLES[c];
+        const val = row[c];
+        if (ALLORDER_NUM_COLS[c]) {
+          const num = (val === "" || val == null) ? NaN : Number(val);
+          rowXml += allorderCellXml(ref, style, "n", num);
+        } else {
+          rowXml += allorderCellXml(ref, style, "s", val);
+        }
+      }
+      for (let c = 22; c < 26; c++) rowXml += `<c r="${ALLORDER_COL_LETTERS[c]}${rn}" s="3" t="n"></c>`;
+      rowXml += '</row>';
+      out.push(rowXml);
+    }
+    // 마지막 행 뒤 ~ 1000행: 빈 서식 행 (A~U, 기본 스타일 3)
+    for (let rn = lastRow + 1; rn <= maxRow; rn++) {
+      const attrs = rn >= 20 ? ' ht="15.75" customHeight="1" s="8"' : "";
+      let rowXml = `<row r="${rn}"${attrs}>`;
+      for (let c = 0; c < 21; c++) rowXml += `<c r="${ALLORDER_COL_LETTERS[c]}${rn}" s="3" t="n"></c>`;
+      rowXml += '</row>';
+      out.push(rowXml);
+    }
+    out.push('</sheetData>');
+    out.push(`<autoFilter ref="$A$1:$U$${lastRow}"/>`);
+    out.push(`<conditionalFormatting sqref="A2:U${lastRow}">` + ALLORDER_CF_RULES + '</conditionalFormatting>');
+    out.push(`<dataValidations count="1"><dataValidation sqref="A2:A${lastRow}" showDropDown="0" showInputMessage="0" showErrorMessage="1" allowBlank="1" type="list"><formula1>${ALLORDER_DV_LIST}</formula1></dataValidation></dataValidations>`);
+    out.push('<pageMargins left="0.75" right="0.75" top="1" bottom="1" header="0" footer="0"/><pageSetup orientation="landscape"/></worksheet>');
+    return out.join("");
+  }
+  function buildAllOrderXlsxBytes(rows) {
+    const lastRow = rows.length + 1;
+    const sheetXml = buildAllOrderSheetXml(rows);
+    const workbookXml =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><workbookPr/>' +
+      '<sheets><sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="Sheet1" sheetId="1" state="visible" r:id="rId1"/></sheets>' +
+      `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Sheet1'!$A$1:$U$${lastRow}</definedName></definedNames>` +
+      '<calcPr calcId="124519" fullCalcOnLoad="1"/></workbook>';
+    const iso = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    const coreXml =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+      '<dc:creator>주노몰 송장·출고 관리</dc:creator>' +
+      `<dcterms:created xsi:type="dcterms:W3CDTF">${iso}</dcterms:created>` +
+      `<dcterms:modified xsi:type="dcterms:W3CDTF">${iso}</dcterms:modified></cp:coreProperties>`;
+    const enc = new TextEncoder();
+    const cfb = XLSX.CFB.utils.cfb_new();
+    const put = (name, text) => XLSX.CFB.utils.cfb_add(cfb, name, enc.encode(text));
+    put("/[Content_Types].xml", ALLORDER_CONTENT_TYPES);
+    put("/_rels/.rels", ALLORDER_ROOT_RELS);
+    put("/docProps/app.xml", ALLORDER_APP_XML);
+    put("/docProps/core.xml", coreXml);
+    put("/xl/workbook.xml", workbookXml);
+    put("/xl/_rels/workbook.xml.rels", ALLORDER_WB_RELS);
+    put("/xl/styles.xml", ALLORDER_STYLES_XML);
+    put("/xl/theme/theme1.xml", ALLORDER_THEME_XML);
+    put("/xl/worksheets/sheet1.xml", sheetXml);
+    return XLSX.CFB.write(cfb, { fileType: "zip", type: "array", compression: true });
+  }
+
   function downloadAllOrdersExcel() {
     if (!shipments.length) return;
     const senderName = document.getElementById("senderName").value.trim();
@@ -5591,131 +5747,32 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const senderAddr = document.getElementById("senderAddr").value.trim();
     const now = new Date();
 
-    const headers = ["상태", "주문경로", "주문날짜", "발송날짜", "비고", ...CJ_HEADERS];
-    const aoa = [headers];
-    shipments.forEach(s => {
-      aoa.push([
-        "정상", // A: 상태 드롭다운 기본값
-        s.market || "",
-        Number(formatOrderDateYYYYMMDD(s.orderDate, now)),
-        "", // 발송날짜 (빈칸)
-        "", // 비고 (빈칸)
-        "", // 출고번호 (빈칸, 숨김)
-        s.recipient,
-        s.phone2,
-        s.phone1,
-        s.zipcode,
-        s.address,
-        s.product,
-        s.invoiceQty,
-        s.payCond, // 지불조건 (숨김)
-        s.memo,
-        senderName,   // 보내는이 (숨김)
-        senderPhone,  // 보내는이전화 (숨김)
-        senderMobile, // 보내는이핸드폰 (숨김)
-        senderZip,    // 보내는이우편번호 (숨김)
-        senderAddr,   // 보내는이총주소 (숨김)
-        ""            // 운송장번호
-      ]);
-    });
+    const rows = shipments.map(s => [
+      "정상", // A: 상태 드롭다운 기본값
+      s.market || "",
+      formatOrderDateYYYYMMDD(s.orderDate, now), // C: 주문날짜 (숫자 20261230)
+      "", // D: 발송날짜 (빈칸)
+      "", // E: 비고 (빈칸)
+      "", // F: 출고번호 (빈칸, 숨김)
+      s.recipient,
+      s.phone2,
+      s.phone1,
+      s.zipcode,
+      s.address,
+      s.product,
+      s.invoiceQty,
+      s.payCond, // N: 지불조건 (숨김)
+      s.memo,
+      senderName,   // P: 보내는이 (숨김)
+      senderPhone,  // Q: 보내는이전화 (숨김)
+      senderMobile, // R: 보내는이핸드폰 (숨김)
+      senderZip,    // S: 보내는이우편번호 (숨김)
+      senderAddr,   // T: 보내는이총주소 (숨김)
+      "",           // U: 운송장번호
+      ""            // V: 추가 운송장번호
+    ]);
 
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    // Text format for 받는분전화(H), 받는분핸드폰(I), 우편번호(J), 보내는이전화(Q), 보내는이핸드폰(R), 보내는이우편번호(S)
-    // 주문날짜(C) stays numeric (e.g. 20261226)
-    const textCols = [7, 8, 9, 16, 17, 18];
-    for (let r = 1; r < aoa.length; r++) {
-      for (const c of textCols) {
-        const addr = XLSX.utils.encode_cell({ r, c });
-        if (ws[addr]) {
-          ws[addr].t = "s";
-          ws[addr].v = String(ws[addr].v ?? "");
-          ws[addr].z = "@";
-        }
-      }
-    }
-    // 반복 열 숨김: 출고번호(5), 지불조건(13), 보내는이~보내는이총주소(15~19) · 전체 열 너비 2/3 컴팩트
-    ws["!cols"] = [
-      { wch: 7 },  // A: 상태
-      { wch: 7 },  // B: 주문경로
-      { wch: 7 },  // C: 주문날짜
-      { wch: 7 },  // D: 발송날짜
-      { wch: 9 },  // E: 비고
-      { wch: 6, hidden: true },  // F: 출고번호 (숨김)
-      { wch: 7 },  // G: 받는분
-      { wch: 9 },  // H: 받는분전화
-      { wch: 9 },  // I: 받는분핸드폰
-      { wch: 5 },  // J: 우편번호
-      { wch: 25 }, // K: 주소
-      { wch: 29 }, // L: 상품명
-      { wch: 5 },  // M: 송장수량
-      { wch: 5, hidden: true },  // N: 지불조건 (숨김)
-      { wch: 15 }, // O: 특이사항
-      { wch: 7, hidden: true },  // P: 보내는이 (숨김)
-      { wch: 9, hidden: true },  // Q: 보내는이전화 (숨김)
-      { wch: 9, hidden: true },  // R: 보내는이핸드폰 (숨김)
-      { wch: 9, hidden: true },  // S: 보내는이우편번호 (숨김)
-      { wch: 28, hidden: true }, // T: 보내는이총주소 (숨김)
-      { wch: 10 }  // U: 운송장번호
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-
-    // Patch OOXML directly for Excel 2007+ dropdown + two-way conditional formatting row colors
-    const lastRow = aoa.length;
-    const rawArr = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-    const cfb = XLSX.CFB.read(new Uint8Array(rawArr), { type: "array" });
-    const dec = new TextDecoder("utf-8");
-    const enc = new TextEncoder();
-
-    const stylesEntry = XLSX.CFB.find(cfb, "/xl/styles.xml");
-    if (stylesEntry && stylesEntry.content) {
-      let sxml = dec.decode(stylesEntry.content);
-      const dxfsBlock =
-        '<dxfs count="6">' +
-        '<dxf><font><b/><color rgb="FFB42318"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFFFD9D9"/></patternFill></fill></dxf>' +
-        '<dxf><font><b/><color rgb="FFB54708"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFFFF0D6"/></patternFill></fill></dxf>' +
-        '<dxf><font><b/><color rgb="FF075985"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFE0F2FE"/></patternFill></fill></dxf>' +
-        '<dxf><font><b/><color rgb="FF137333"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFE6F4EA"/></patternFill></fill></dxf>' +
-        '<dxf><font><b/><color rgb="FF9A6700"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFFEF7E0"/></patternFill></fill></dxf>' +
-        '<dxf><font><b/><color rgb="FF6D28D9"/></font><fill><patternFill patternType="solid"><bgColor rgb="FFEDE9FE"/></patternFill></fill></dxf>' +
-        '</dxfs>';
-      if (/<dxfs\b[^>]*\/>|<dxfs\b[^>]*>[\s\S]*?<\/dxfs>/.test(sxml)) {
-        sxml = sxml.replace(/<dxfs\b[^>]*\/>|<dxfs\b[^>]*>[\s\S]*?<\/dxfs>/, dxfsBlock);
-      } else {
-        sxml = sxml.replace("</styleSheet>", dxfsBlock + "</styleSheet>");
-      }
-      stylesEntry.content = enc.encode(sxml);
-      stylesEntry.size = stylesEntry.content.length;
-    }
-
-    const sheetEntry = XLSX.CFB.find(cfb, "/xl/worksheets/sheet1.xml");
-    if (sheetEntry && sheetEntry.content) {
-      let xml = dec.decode(sheetEntry.content);
-      const rangeRow = `A2:U${lastRow}`;
-      const rangeStatus = `A2:A${lastRow}`;
-      const cfBlock =
-        `<conditionalFormatting sqref="${rangeRow}">` +
-        `<cfRule type="expression" dxfId="0" priority="1"><formula>$A2="반품"</formula></cfRule>` +
-        `<cfRule type="expression" dxfId="1" priority="2"><formula>$A2="단순변심"</formula></cfRule>` +
-        `<cfRule type="expression" dxfId="2" priority="3"><formula>$A2="교환"</formula></cfRule>` +
-        `<cfRule type="expression" dxfId="3" priority="4"><formula>$A2="직송"</formula></cfRule>` +
-        `<cfRule type="expression" dxfId="5" priority="5"><formula>$A2="부분직송"</formula></cfRule>` +
-        `<cfRule type="expression" dxfId="4" priority="6"><formula>$A2="내일발송"</formula></cfRule>` +
-        `</conditionalFormatting>`;
-      const dvBlock =
-        `<dataValidations count="1">` +
-        `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" showDropDown="0" sqref="${rangeStatus}">` +
-        `<formula1>"정상,직송,부분직송,내일발송,반품,단순변심,교환"</formula1>` +
-        `</dataValidation></dataValidations>`;
-      const insertPos = xml.indexOf("<pageMargins") !== -1 ? xml.indexOf("<pageMargins")
-        : (xml.indexOf("<ignoredErrors") !== -1 ? xml.indexOf("<ignoredErrors") : xml.indexOf("</worksheet>"));
-      xml = xml.slice(0, insertPos) + cfBlock + dvBlock + xml.slice(insertPos);
-      sheetEntry.content = enc.encode(xml);
-      sheetEntry.size = sheetEntry.content.length;
-    }
-
-    const outBytes = XLSX.CFB.write(cfb, { fileType: "zip", type: "array" });
+    const outBytes = buildAllOrderXlsxBytes(rows);
     const blob = new Blob([outBytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -5726,7 +5783,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showNotice(`${filename} 파일(${shipments.length}건, 상태 드롭다운·반복 열 숨김)을 내려받았어요.`, "ok");
+    showNotice(`${filename} 파일(${shipments.length}건, 드라이브 원본과 같은 양식)을 내려받았어요.`, "ok");
   }
 
   // Conversion history (localStorage, kept until user explicitly deletes, supports selective multi-batch summed picking text)
