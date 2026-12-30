@@ -885,6 +885,41 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     margin-top: 10px;
     line-height: 1.45;
   }
+  .dict-store-note {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--fill);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .dict-store-note[hidden], .woori-dict-list[hidden] { display: none; }
+  .woori-dict-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 340px;
+    overflow-y: auto;
+  }
+  .woori-dict-mkt {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--quiet);
+    margin: 8px 2px 2px;
+  }
+  .woori-dict-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--fill);
+    font-size: 12px;
+    color: var(--text);
+    word-break: break-word;
+  }
+  .woori-dict-row .arrow { color: var(--quiet); }
   @media (max-width: 640px) {
     .dict-add, .dict-item {
       grid-template-columns: 1fr;
@@ -1566,6 +1601,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           <button class="btn-sm sync-btn primary" id="dictSheetSaveBtn" type="button">시트에 저장</button>
         </div>
       </div>
+      <div class="dict-store-note" id="dictStoreNote" hidden></div>
       <div class="dict-toolbar">
         <div class="dict-tabs" role="tablist" aria-label="마켓 선택">
           <button class="dict-tab active" id="dictMktNaver" type="button" role="tab" aria-selected="true">네이버</button>
@@ -1593,6 +1629,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       </div>
 
       <div class="dict-list" id="dictList"></div>
+      <div class="woori-dict-list" id="wooriDictList" hidden></div>
       <div class="dict-hint">
         위 규칙은 변환할 때마다 자동 적용돼요. 수정·추가하면 바로 브라우저에 저장되고, JSON으로 백업해 둘 수도 있어요.<br>
         <strong>구글 시트 주노몰_치환사전</strong>과 연결돼 있어요. 페이지를 열면 시트의 최신 규칙을 조용히 불러오고, 여기서 고친 사전을 시트에 올리려면 <strong>시트에 저장</strong>을 누르세요. 인터넷이 안 돼도 브라우저에 저장된 사전으로 그대로 변환돼요.
@@ -3359,6 +3396,189 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     }
   };
   try { localStorage.setItem(DICT_DEFAULTS_VERSION_KEY, DICT_DEFAULTS_VERSION); } catch {}
+  // ===== 🟠 우리가게 치환사전 (구글 시트 `주노몰_치환사전` 파일의 `우리가게_치환사전` 탭) =====
+  //   마켓 분리 키: 네이버→naver · 네이버페이→naverpay · 롯데ON→lotteon · 지마켓/옥션→esm · 11번가→11st · 쿠팡→coupang
+  //   · 미니앱: 백엔드 api/dict-woori 가 gog 로 시트를 실시간 읽기(5분 캐시) → 실패하면 아래 내장 스냅샷
+  //   · PC용 HTML · GitHub Pages: 시트가 비공개(공개 CSV HTTP 401)라 내장 스냅샷(DICT_DEFAULTS_WOORI)을 쓴다
+  const WOORI_DICT_MARKETS = ["naver", "naverpay", "lotteon", "esm", "11st", "coupang"];
+  const WOORI_DICT_LABEL = { naver: "네이버", naverpay: "네이버페이", lotteon: "롯데ON", esm: "지마켓/옥션", "11st": "11번가", coupang: "쿠팡" };
+  const DICT_DEFAULTS_WOORI = {"naver":{"product":[{"match":"엔릿 심실러 - 텐트 수선 심실링 방수 코팅제","replace":"엔릿 심실러"},{"match":"울트라브리드 호흡 훈련 마라톤 보컬 악기연주 수영 폐활량 증대","replace":"울트라브리드"},{"match":"크리오로지 역도선수용 손목붕대 헬스아대","replace":"크리오로지 손목붕대"}],"option":[]},"naverpay":{"product":[{"match":"모라나이프 컴패니언 헤비 듀티 번트오렌지 스테인레스 스틸","replace":"모라나이프 컴패니언 헤비 듀티 번트오렌지 스테인레스 스틸"},{"match":"바이펄러드 VE34V EDC 파우치 [당일발송] 지갑 패치 부착 가능한 후면 벨크로 디자인 VIPERADE","replace":"바이펄러드 VE34V"},{"match":"VIPERADE 바이펄러드 VE30 EDC 몰리 파우치 [당일발송]","replace":"바이펄러드 VE30"},{"match":"바이펄러드 VE34 EDC 멀티 포켓 파우치 지갑 VIPERADE [당일발송]","replace":"바이펄러드 VE34"},{"match":"VIPERADE 바이펄러드 VE26 EDC 파우치 [당일발송]","replace":"바이펄러드 VE26"},{"match":"VIPERADE 바이펄러드 6포켓 VE21 EDC 파우치 [당일발송]","replace":"바이펄러드 VE21"},{"match":"VIPERADE 바이펄러드 VE25 EDC 파우치 / D형 카라비너 고리 [당일발송]","replace":"바이펄러드 VE25"},{"match":"VIPERADE 바이펄러드 7포켓 VE10 EDC 파우치 [당일발송]","replace":"바이펄러드 VE10"},{"match":"VIPERADE 바이펄러드 VE15 EDC 파우치 [당일발송]","replace":"바이펄러드 VE15"},{"match":"BPS나이프 핀라이트 1066 강재 애쉬 우드 핸들 부시크래프트 캠핑용 칼 [BPS_finnlite]","replace":"BPS나이프 핀라이트 1066 강재 애쉬 우드 핸들 부시크래프트 캠핑용 칼 [BPS_finnlite]"},{"match":"BPS 나이트호크 어드벤처러 나이프 5Cr14MoV 강재 보그 오크 우드 핸들 부시크래프트 캠핑용 칼","replace":"BPS 나이트호크 어드벤처러 나이프 5Cr14MoV 강재 보그 오크 우드 핸들 부시크래프트 캠핑용 칼"},{"match":"소토 ST-3105 어시스트 그립","replace":"소토 ST-3105 어시스트 그립"},{"match":"스노우라인 큐브그라운드테이블","replace":"스노우라인 큐브그라운드테이블"},{"match":"에버뉴 티타늄 트라월 (ECAL735)","replace":"에버뉴 티타늄 트라월 (ECAL735)"},{"match":"에버뉴 티타늄 250 컵 NH (ECA081)","replace":"에버뉴 티타늄 250 컵 NH (ECA081)"},{"match":"위너웰 수납 가방 L (그린)","replace":"위너웰 수납 가방 L (그린)"},{"match":"위너웰 수납 가방 M","replace":"위너웰 수납 가방 M"},{"match":"위너웰 89mm 캠핑용 화목난로 연통용 오븐","replace":"위너웰 89mm 캠핑용 화목난로 연통용 오븐"},{"match":"카스트롬 No.3 댕글러 D형 카라비너 브라스황동 C-10110","replace":"카스트롬 No.3 댕글러 D형 카라비너 브라스황동 C-10110"},{"match":"코쿤 고급 수면용 안대 black/grey (ES03)","replace":"코쿤 고급 수면용 안대 black/grey (ES03)"},{"match":"크리오로지 릴렉스 업 젤 100ml","replace":"크리오로지 릴렉스 업 젤 100ml"},{"match":"파시코 트레일런팩 10팩(흔들팩)","replace":"파시코 트레일런팩 10팩(흔들팩)"},{"match":"키이스 티타늄 카라비너 (Ti1155)","replace":"키이스 티타늄 카라비너 (Ti1155)"},{"match":"쏠콘 휴대용 퓨어핸드 랜턴 케이스 V2","replace":"쏠콘 휴대용 퓨어핸드 랜턴 케이스 V2"},{"match":"오라이트 Olight 16340 Rechargeable Battery 650mAh","replace":"오라이트 Olight 16340 Rechargeable Battery 650mAh"},{"match":"쏠콘 위너웰 멀티 슬림 테이블 케이스","replace":"쏠콘 위너웰 멀티 슬림 테이블 케이스"},{"match":"LED LENSER P4 CORE 120루멘 펜라이트","replace":"LED LENSER P4 CORE 120루멘 펜라이트"},{"match":"기어에이드 패스트 랩 3/4인치 0.45m","replace":"기어에이드 패스트 랩 3/4인치 0.45m"},{"match":"지그 메리디안 워터 보틀 500미리 일렉트릭 블루","replace":"지그 메리디안 워터 보틀 500미리 일렉트릭 블루"},{"match":"지그 미라클 트라이탄 키즈 워터 보틀 450미리 퍼피 프렌드","replace":"지그 미라클 트라이탄 키즈 워터 보틀 450미리 퍼피 프렌드"},{"match":"LANSKY The Puck 도끼 샤프너","replace":"LANSKY The Puck 도끼 샤프너"},{"match":"다사마 아웃도어 헤비 미니크루 메리노울 양말","replace":"다사마 헤비 미니크루"},{"match":"페닥 펠트 (Felt) 보온 양털 펠트 깔창","replace":"페닥 펠트"},{"match":"버티탭 울트라 슬림 고속충전기 30W","replace":"버티탭 울트라 슬림 고속충전기 30W"},{"match":"울트라브리드 [당일발송] 호흡근강화기구 마라톤/수영/ 성악","replace":"울트라브리드"}],"option":[]},"lotteon":{"product":[{"match":"지포 ZIPPO 270 VINTAGE HI POL BRASS","replace":"지포 270 VINTAGE HI POL BRASS"},{"match":"VIPERADE 바이펄러드 VE34V EDC 파우치 지갑","replace":"바이펄러드 VE34V"},{"match":"바이펄러드 VE25 EDC 파우치 - D형 카라비너 고리 VIPERADE","replace":"바이펄러드 VE25"},{"match":"다사마 아웃도어 헤비 크루 메리노울 양말","replace":"다사마 헤비 크루"},{"match":"위너웰 캠핑용 접이식 오븐","replace":"위너웰 캠핑용 접이식 오븐"},{"match":"지포 오일 탱크 ZIPPO Fuel Canister","replace":"지포 오일 탱크"},{"match":"버티탭 울트라 슬림 고속충전기 30W","replace":"버티탭 울트라 슬림 고속충전기 30W"},{"match":"오라이트 전용 마그네틱 층전케이블 Olight MCC3 Magnetic USB Charger","replace":"오라이트 전용 마그네틱 층전케이블 Olight MCC3 Magnetic USB Charger"},{"match":"위너웰 파이어핏 전용 분리형 스테인레스 그릴 M","replace":"위너웰 파이어핏 전용 분리형 스테인레스 그릴 M"},{"match":"위너웰 캠핑용 화목난로 전용 온수탱크 L (3.3리터)","replace":"위너웰 캠핑용 온수탱크 L (3.3리터)"},{"match":"위너웰 홀잭 플래싱 키트","replace":"위너웰 홀잭 플래싱 키트"},{"match":"위너웰 수납 가방 S","replace":"위너웰 수납 가방 S"},{"match":"위너웰 스파크 어레스터 불티 비산방지 연통 89mm","replace":"위너웰 스파크 어레스터 불티 비산방지 연통 89mm"},{"match":"위너웰 노매드 뷰 쿡 텐트 우드스토브 화목난로 L","replace":"위너웰 노매드 뷰 쿡 텐트 우드스토브 화목난로 L"},{"match":"트란지아 25시리즈용 4.5L 블랙 논스틱 냄비+알루미늄 뚜껑 (504254)","replace":"트란지아 25시리즈용 4.5L 블랙 논스틱 냄비+알루미늄 뚜껑 (504254)"},{"match":"썬 컴퍼니 GG 클래식 나침반 온도계","replace":"썬 컴퍼니 GG 클래식 나침반 온도계"},{"match":"기어에이드 티네시어스 네오프렌 패치","replace":"기어에이드 티네시어스 네오프렌 패치"},{"match":"기어에이드 티네시어스 반사패치","replace":"기어에이드 티네시어스 반사패치"},{"match":"VIPERADE 바이펄러드 VE30 EDC 몰리 파우치","replace":"바이펄러드 VE30"},{"match":"메카닉스 웨어 스페셜티 0.5mm 코요테 글러브","replace":"메카닉스 웨어 스페셜티 0.5mm 코요테 글러브"},{"match":"NEXTOOL BLACK KNIGHT 넥스툴 블랙 나이트 [AS 가능]","replace":"넥스툴 블랙 나이트"},{"match":"위너웰 짧은 연통 2.1 (53mm)","replace":"위너웰 짧은 연통 2.1 (53mm)"},{"match":"넥스툴 교체용 비트 키트 NEXTOOL Bit Kit [레더맨 비트호환 가능]","replace":"넥스툴 교체용 비트 키트"},{"match":"기어에이드 티네시어스 초강력 수선 테이프 3.8x150cm롤-투명","replace":"티네시어스 초강력 수선 테이프 3.8x150cm롤-투명"},{"match":"위너웰 외부흡기식 우드스토브 우드랜더 플러스L","replace":"위너웰 외부흡기식 우드스토브 우드랜더 플러스L"},{"match":"위너웰 간편 화로대 파이어핏 M","replace":"위너웰 간편 화로대 파이어핏 M"},{"match":"위너웰 연통 청소솔 M","replace":"위너웰 연통 청소솔 M"},{"match":"위너웰 수납 가방 L","replace":"위너웰 수납 가방 L"},{"match":"VIPERADE 바이펄러드 VE34 EDC 파우치 지갑","replace":"바이펄러드 VE34"},{"match":"투톰스 2TOMS 스포츠 쉴드 / 피부 쓸림, 마찰 방지","replace":"투톰스 스포츠 쉴드 롤온"},{"match":"바이펄러드 VE26 EDC 파우치 VIPERADE","replace":"바이펄러드 VE26"},{"match":"바이펄러드 6포켓 VE21 EDC 파우치 VIPERADE","replace":"바이펄러드 VE21"},{"match":"바이펄러드 VE15 EDC 파우치 VIPERADE","replace":"바이펄러드 VE15"},{"match":"기어에이드 히어로클립 스몰","replace":"기어에이드 히어로클립 스몰"},{"match":"엔릿 심실러 - 텐트 수선 심실링 방수 코팅제","replace":"엔릿 심실러"},{"match":"넥스툴 미니 플래그십 F12 [AS 가능] 13가지 기능 멀티툴","replace":"넥스툴 미니 플래그십 F12"}],"option":[]},"esm":{"product":[{"match":"넥스툴 미니 플래그십 F12 실버 AS 가능","replace":"넥스툴 미니 플래그십 F12 실버"},{"match":"TILLTILL MITIL 일제 일회용 담배 파이프-틸틸미틸","replace":"TILLTILL MITIL 일제 일회용 담배 파이프-틸틸미틸"},{"match":"넥스트세이프 응급 처치 가위 중형","replace":"넥스트세이프 응급 처치 가위 중형"},{"match":"넥스트세이프 응급 처치 가위 소형","replace":"넥스트세이프 응급 처치 가위 소형"},{"match":"넥스트세이프 응급삼각건","replace":"넥스트세이프 응급삼각건"},{"match":"썬 컴퍼니 클래식 온도계","replace":"썬 컴퍼니 클래식 온도계"},{"match":"썬 컴퍼니 야광 온도계","replace":"썬 컴퍼니 야광 온도계"},{"match":"썬 컴퍼니 보드 온도계 블랙","replace":"썬 컴퍼니 보드 온도계 블랙"},{"match":"썬 컴퍼니 보드 온도계 블루","replace":"썬 컴퍼니 보드 온도계 블루"},{"match":"썬 컴퍼니 클래식 나침반 온도계","replace":"썬 컴퍼니 클래식 나침반 온도계"},{"match":"썬 컴퍼니 야광 나침반 온도계","replace":"썬 컴퍼니 야광 나침반 온도계"},{"match":"위너웰 짧은 연통 2.1 (53mm)","replace":"위너웰 짧은 연통 2.1 (53mm)"},{"match":"기어에이드 히어로클립 스몰","replace":"기어에이드 히어로클립 스몰"},{"match":"기어에이드 패스트 랩 3/4인치 0.45m","replace":"기어에이드 패스트 랩 3/4인치 0.45m"},{"match":"기어에이드 히어로클립 스몰 블랙앤레드","replace":"기어에이드 히어로클립 스몰 블랙앤레드"},{"match":"기어에이드 발타 캠프 손도끼","replace":"기어에이드 발타 캠프 손도끼"},{"match":"위너웰 스파크 어레스터 불티 비산방지 연통 89mm","replace":"위너웰 스파크 어레스터 불티 비산방지 연통 89mm"},{"match":"위너웰 89mm 캠핑용 화목난로 연통용 오븐","replace":"위너웰 89mm 캠핑용 화목난로 연통용 오븐"},{"match":"다사마 쿨맥스 라이트 미니 쿠션 이중쿠션 양말","replace":"다사마 라이트 미니 쿠션"},{"match":"Hachiman Gardens 하치만 가든스 가든비틀 물조리개 1.5리터 화이트","replace":"하치만 가든스 가든비틀 물조리개 1.5리터 화이트"},{"match":"Hachiman Gardens 하치만 가든스 가든비틀 물조리개 1.5리터 블랙","replace":"하치만 가든스 가든비틀 물조리개 1.5리터 블랙"},{"match":"Hachiman Gardens 하치만 가든스 가든비틀 물조리개 5리터 화이트","replace":"하치만 가든스 가든비틀 물조리개 5리터 화이트"},{"match":"Hachiman Gardens 하치만 가든스 가든비틀 물조리개 5리터 블랙","replace":"하치만 가든스 가든비틀 물조리개 5리터 블랙"},{"match":"Hachiman Gardens 하치만 가든스 가든비틀 물조리개 5리터 다크그린","replace":"하치만 가든스 가든비틀 물조리개 5리터 다크그린"},{"match":"위너웰 우드랜더 더블 뷰 L 캠핑용 화목난로","replace":"위너웰 우드랜더 더블 뷰 L 캠핑용 화목난로"},{"match":"UCO 미니 캔들 랜턴 키트 V2 그린","replace":"UCO 미니 캔들 랜턴 키트 V2 그린"},{"match":"넥스툴 포켓 툴 E1 NEXTOOL Pocket Tool E1","replace":"넥스툴 포켓 툴 E1"},{"match":"넥스툴 렌치 W1 / NEXTOOL Light Wrench W1 With Bit Kit AS 가능","replace":"넥스툴 렌치 W1 With Bit Kit"},{"match":"위너웰 수납 가방 L (그린)","replace":"위너웰 수납 가방 L (그린)"},{"match":"에버뉴 티타늄 250 컵 NH (ECA081)","replace":"에버뉴 티타늄 250 컵 NH (ECA081)"},{"match":"기어에이드 티네시어스 반사 테이프","replace":"기어에이드 티네시어스 반사 테이프"},{"match":"넥스툴 플래그십 프로 다크 NEXTOOL FLAGSHIP PRO Dark AS 가능","replace":"넥스툴 F30 플래그십 프로 다크"},{"match":"트란지아 멀티퓨얼 연료통","replace":"트란지아 멀티퓨얼 연료통"},{"match":"오라이트 전용 마그네틱 층전케이블 Olight MCC3 Magnetic USB Charger","replace":"오라이트 전용 마그네틱 층전케이블 Olight MCC3 Magnetic USB Charger"},{"match":"이글루 배럴 오브 펀 워터저그 7.6리터","replace":"이글루 배럴 오브 펀 워터저그 7.6리터"},{"match":"WOOSHIN WS-H380 LED 충전용 헤드랜턴 제우스 1600루멘","replace":"WOOSHIN WS-H380 LED 충전용 헤드랜턴 제우스 1600루멘"},{"match":"위너웰 이중 연통 G2 89mm (노매드/우드랜더 L 전용)","replace":"위너웰 이중 연통 G2 89mm (노매드/우드랜더 L 전용)"},{"match":"위너웰 노매드 쿡 텐트 우드스토브 캠핑용 화목난로 S","replace":"위너웰 노매드 쿡 텐트 우드스토브 캠핑용 화목난로 S"},{"match":"위너웰 노매드 쿡 텐트 우드스토브 화목난로 L","replace":"위너웰 노매드 쿡 텐트 우드스토브 화목난로 L"},{"match":"위너웰 노매드 뷰 쿡 텐트 우드스토브 화목난로 L","replace":"위너웰 노매드 뷰 쿡 텐트 우드스토브 화목난로 L"},{"match":"위너웰 우드랜더 더블 뷰 우드스토브 캠핑용 화목난로 S","replace":"위너웰 우드랜더 더블 뷰 우드스토브 캠핑용 화목난로 S"},{"match":"위너웰 수납 가방 S","replace":"위너웰 수납 가방 S"},{"match":"위너웰 53mm 연통용 공기조절 댐퍼 캠핑용 화목난로 에어플로우 컨트롤러","replace":"위너웰 53mm 연통용 공기조절 댐퍼 캠핑용 화목난로 에어플로우 컨트롤러"},{"match":"일제 일회용 담배 파이프 KAMAYA SUPER 25","replace":"KAMAYA SUPER 25"},{"match":"Cold Steel War Hawk 콜드스틸 워 호크","replace":"Cold Steel War Hawk 콜드스틸 워 호크"},{"match":"넥스툴 플래그십 프로 카이덱스 쉬스 / NEXTOOL Kydex Sheath For Flagship Pro","replace":"넥스툴 플래그십 프로 카이덱스 쉬스"},{"match":"넥스트세이프 핀셋 (트위저)","replace":"넥스트세이프 핀셋 (트위저)"},{"match":"위너웰 노매드 화목난로 전용 연장 다리 (S)","replace":"위너웰 노매드 화목난로 전용 연장 다리 (S)"},{"match":"기어에이드 티네시어스 네오프렌 패치","replace":"기어에이드 티네시어스 네오프렌 패치"},{"match":"트란지아 이소가스 올리브 230g 캠핑용 부탄가스","replace":"트란지아 TG006"},{"match":"위너웰 홀잭 플래싱 키트 라지 (910452)","replace":"위너웰 홀잭 플래싱 키트 라지 (910452)"},{"match":"위너웰 접이식 화로대 파이어핏 세트용 수납백 M","replace":"위너웰 접이식 화로대 파이어핏 세트용 수납백 M"},{"match":"VIPERADE 바이펄러드 VE30 EDC 몰리 파우치","replace":"바이펄러드 VE30"},{"match":"VIPERADE 바이펄러드 VE34 EDC 파우치 지갑","replace":"바이펄러드 VE34"},{"match":"VIPERADE 바이펄러드 7포켓 VE10 EDC 파우치 지갑","replace":"바이펄러드 VE10"},{"match":"VIPERADE 바이펄러드 6포켓 VE21 EDC 파우치","replace":"바이펄러드 VE21"},{"match":"VIPERADE 바이펄러드 VE26 EDC 파우치","replace":"바이펄러드 VE26"},{"match":"VIPERADE 바이펄러드 VE25 EDC 파우치 / D형 카라비너 고리","replace":"바이펄러드 VE25"},{"match":"VIPERADE 바이펄러드 VE15 EDC 파우치","replace":"바이펄러드 VE15"},{"match":"썬 컴퍼니 보드 온도계 퍼플","replace":"썬 컴퍼니 보드 온도계 퍼플"},{"match":"넥스툴 미니 세일러 S11 PRO AS 가능","replace":"넥스툴 미니 세일러 S11 PRO"},{"match":"VIPERADE 바이펄러드 VE34V EDC 파우치 지갑","replace":"바이펄러드 VE34V"},{"match":"쏠콘 휴대용 퓨어핸드 랜턴 케이스 V2","replace":"쏠콘 휴대용 퓨어핸드 랜턴 케이스 V2"},{"match":"버티탭 울트라 슬림 고속충전기 30W","replace":"버티탭 울트라 슬림 고속충전기 30W"},{"match":"넥스트세이프 응급보온포 은박 안전담요","replace":"넥스트세이프 응급보온포 은박 안전담요"},{"match":"TOPEYE 403 Tweezers 쪽집게","replace":"TOPEYE 403 Tweezers 쪽집게"},{"match":"위너웰 백팩 스토브용 화로대 받침 트레이 (스테인리스)","replace":"위너웰 백팩 스토브용 화로대 받침 트레이 (스테인리스)"},{"match":"인진지 트레일러 퍼포먼스 세트 (트레일러+라이너 양말 세트)","replace":"인진지 트레일러"}],"option":[]},"11st":{"product":[{"match":"바이펄러드 VIPERADE VE15 EDC 파우치","replace":"바이펄러드 VE15"},{"match":"VIPERADE 바이펄러드 VE30 EDC 다용도 포켓 몰리 파우치","replace":"바이펄러드 VE30"},{"match":"바이펄러드 VE34V EDC 파우치 - 지갑 지갑 패치 부착 가능한 후면 벨크로 디자인 VIPERADE","replace":"바이펄러드 VE34V"},{"match":"투톰스 2TOMS 스포츠 쉴드 / 피부 쓸림, 마찰 방지","replace":"투톰스"},{"match":"애가와캐년 보레알21용 케이스 (코듀라)(올리브)","replace":"애가와캐년 보레알21용 케이스 (코듀라)(올리브)"},{"match":"바이펄러드 VE34 EDC 멀티 포켓 파우치 지갑 VIPERADE","replace":"바이펄러드 VE34"},{"match":"위너웰 89mm 캠핑용 화목난로 연통용 오븐 (910334)","replace":"위너웰 89mm 캠핑용 화목난로 연통용 오븐 (910334)"},{"match":"위너웰 53mm 연통용 공기조절 댐퍼 캠핑용 화목난로 에어플로우 컨트롤러","replace":"위너웰 53mm 연통용 공기조절 댐퍼 캠핑용 화목난로 에어플로우 컨트롤러"},{"match":"위너웰 캠핑용 화목난로 삼중 연통 89mm(우드랜더/노매드 L 전용)","replace":"위너웰 캠핑용 화목난로 삼중 연통 89mm(우드랜더/노매드 L 전용)"},{"match":"VIPERADE 바이펄러드 VE25 EDC 파우치","replace":"바이펄러드 VE25"},{"match":"VIPERADE 바이펄러드 VE26 EDC 파우치","replace":"바이펄러드 VE26"},{"match":"투톰스 2TOMS 스포츠 쉴드 XTRA / 피부 쓸림, 마찰 방지","replace":"투톰스"},{"match":"다사마 아웃도어 미디움 크루","replace":"다사마 미디움 크루"},{"match":"버티탭 울트라 슬림 고속충전기 30W","replace":"버티탭 울트라 슬림 고속충전기 30W"},{"match":"메카닉스 웨어 스페셜티 0.5mm 코요테 글러브","replace":"메카닉스 웨어 스페셜티 0.5mm 코요테 글러브"},{"match":"트란지아 캠핑세트용 85cm 스트랩 (608500)","replace":"트란지아 캠핑세트용 85cm 스트랩 (608500)"},{"match":"트란지아 25시리즈용 다용도 받침대 (602509)","replace":"트란지아 25시리즈용 다용도 받침대 (602509)"},{"match":"위너웰 파이어핏 전용 분리형 스테인레스 그릴 M","replace":"위너웰 파이어핏 전용 분리형 스테인레스 그릴 M"},{"match":"소토 ST-3105 어시스트 그립","replace":"소토 ST-3105 어시스트 그립"},{"match":"LANSKY The Puck 도끼 샤프너","replace":"LANSKY The Puck 도끼 샤프너"},{"match":"위너웰 우드랜더 더블 뷰 L 캠핑용 화목난로","replace":"위너웰 우드랜더 더블 뷰 L 캠핑용 화목난로"},{"match":"위너웰 우드랜더 더블 뷰 M 캠핑용 화목난로","replace":"위너웰 우드랜더 더블 뷰 M 캠핑용 화목난로"},{"match":"에델바이스 코드슬링 9mm/60M 오렌지","replace":"에델바이스 코드슬링 9mm/60M 오렌지"},{"match":"트란지아 25시리즈용 1.75리터 듀오살 소스팬 (602517)","replace":"트란지아 25시리즈용 1.75리터 듀오살 소스팬 (602517)"},{"match":"트란지아 by 파커스 TP2 가스스토브 (트란지아 겸용)","replace":"트란지아 TP2 가스스토브"},{"match":"에델바이스 코드슬링 5mm/60M 그레이","replace":"에델바이스 코드슬링 5mm/60M 그레이"},{"match":"에델바이스 코드슬링 4mm/60M 바이올렛","replace":"에델바이스 코드슬링 4mm/60M 바이올렛"},{"match":"에델바이스 코드슬링 1mm/200M 블랙","replace":"에델바이스 코드슬링 1mm/200M 블랙"},{"match":"엔릿 튜브나인 쿨엑스 (이어루프)","replace":"엔릿 튜브나인 쿨엑스 (이어루프)"},{"match":"위너웰 이중 연통 G2 89mm (노매드/우드랜더 L 전용)","replace":"위너웰 이중 연통 G2 89mm (노매드/우드랜더 L 전용)"},{"match":"VIPERADE 바이펄러드 6포켓 VE21 EDC 파우치","replace":"바이펄러드 VE21"},{"match":"[LIGHT MY FIRE] 스웨디쉬 까사 다용도 컵 Swedish Kasa","replace":"[LIGHT MY FIRE] 스웨디쉬 까사"},{"match":"위너웰 캠핑용 화목난로 삼중 연통 53mm(우드랜더/노매드 S 전용)","replace":"위너웰 캠핑용 화목난로 삼중 연통 53mm(우드랜더/노매드 S 전용)"},{"match":"위너웰 노매드 화목난로 전용 연장 다리 (S)","replace":"위너웰 노매드 화목난로 전용 연장 다리 (S)"},{"match":"툴리스 로드러너 깔창 스포츠깔창 등산 마라톤","replace":"툴리스 로드런너"}],"option":[]},"coupang":{"product":[{"match":"크리오로지 손목붕대 블랙","replace":"크리오로지 손목붕대 블랙"},{"match":"스노우라인 원터치슬림체어","replace":"스노우라인 원터치슬림체어"},{"match":"인진지 라이너 띠너","replace":"인진지 라이너 띠너"},{"match":"기어에이드 티네시어스 초강력 수선 테이프 3.8x150cm롤-투명","replace":"기어에이드 티네시어스 초강력 수선 테이프 3.8x150cm롤-투명"}],"option":[]}};
+
+  function cjWooriDictCleanArr(arr) {
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(r => r && typeof r.match === "string" && str(r.match))
+      .map(r => ({ match: str(r.match), replace: str(r.replace) }));
+  }
+  function cjWooriDictFromDefaults() {
+    const out = {};
+    for (const m of WOORI_DICT_MARKETS) {
+      const g = DICT_DEFAULTS_WOORI[m] || {};
+      out[m] = { product: cjWooriDictCleanArr(g.product), option: cjWooriDictCleanArr(g.option) };
+    }
+    return out;
+  }
+  const dictStoreWoori = cjWooriDictFromDefaults();
+  const wooriDictState = { source: "snapshot", at: "", count: 0, error: "", tried: 0 };
+  function cjWooriDictCount() {
+    return WOORI_DICT_MARKETS.reduce((s, m) => s + dictStoreWoori[m].product.length + dictStoreWoori[m].option.length, 0);
+  }
+  wooriDictState.count = cjWooriDictCount();
+
+  // 우리가게 주문의 마켓(표시명)을 분리 키로 매핑 — 네이버페이·롯데ON 은 스마트스토어('네이버')와 분리
+  function cjWooriKeyForMarket(market, dictMarket) {
+    const dm = str(dictMarket || market);
+    if (dm === "네이버페이") return "naverpay";
+    if (dm === "롯데ON") return "lotteon";
+    if (dm === "11번가") return "11st";
+    if (dm === "지마켓" || dm === "옥션" || dm === "지마켓/옥션") return "esm";
+    if (dm === "쿠팡") return "coupang";
+    return "naver";
+  }
+  function cjWooriActive() {
+    try { return typeof cjCompany === "function" && cjCompany() === "우리가게"; } catch (e) { return false; }
+  }
+  // 변환 중인 우리가게 주문의 사전 키 ("naverpay" 등) — formatProductSummary 가 감싸고 finally 로 되돌린다
+  let cjWooriCtxKey = "";
+  function cjRulesFor(kind, marketKey) {
+    if (cjWooriCtxKey && dictStoreWoori[cjWooriCtxKey]) return dictStoreWoori[cjWooriCtxKey][kind] || [];
+    return (dictStore[marketKey] && dictStore[marketKey][kind]) || [];
+  }
+
+  // 시트에서 읽은 데이터 반영: { 마켓: { product: [[찾을, 바꿀] | {match, replace}], option: [] } }
+  function cjApplyWooriDict(data) {
+    if (!data) return 0;
+    const src = data.markets || data;
+    const next = {};
+    let count = 0;
+    for (const m of WOORI_DICT_MARKETS) {
+      const g = src[m] || {};
+      next[m] = { product: [], option: [] };
+      for (const kind of ["product", "option"]) {
+        const raw = Array.isArray(g[kind]) ? g[kind] : [];
+        const arr = raw
+          .map(r => Array.isArray(r) ? { match: str(r[0]), replace: str(r[1]) } : { match: str(r && r.match), replace: str(r && r.replace) })
+          .filter(r => r.match);
+        next[m][kind] = arr;
+        count += arr.length;
+      }
+    }
+    if (!count) return 0; // 빈 응답으로 지금 규칙을 지우지 않는다
+    for (const m of WOORI_DICT_MARKETS) {
+      dictStoreWoori[m].product = next[m].product;
+      dictStoreWoori[m].option = next[m].option;
+    }
+    wooriDictState.count = count;
+    return count;
+  }
+
+  function cjWooriDictWhen() {
+    if (!wooriDictState.at) return "";
+    const s = String(wooriDictState.at);
+    const m = s.match(/T(\d{2}:\d{2})/);
+    const d = s.match(/-(\d{2})-(\d{2})T/);
+    return (d ? d[1] + "/" + d[2] + " " : "") + (m ? m[1] : "");
+  }
+
+  // 미니앱: 시트의 우리가게_치환사전을 백엔드로 실시간 읽기. PC/고정주소·실패 시 내장 스냅샷 유지
+  async function cjLoadWooriDict(opts = {}) {
+    const silent = !!opts.silent;
+    wooriDictState.tried = Date.now();
+    if (typeof fetch !== "function") return false;
+    if (typeof cjDirectCfg === "function" && cjDirectCfg()) {
+      wooriDictState.source = "snapshot";
+      cjUpdateWooriSyncNote();
+      return false;
+    }
+    try {
+      const resp = await fetch("api/dict-woori", { cache: "no-store" });
+      let d = null;
+      try { d = await resp.json(); } catch (e) { d = null; }
+      if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || ("HTTP " + (resp && resp.status ? resp.status : "?")));
+      const cnt = cjApplyWooriDict(d.markets || d);
+      if (!cnt) throw new Error("규칙이 비어 있음");
+      wooriDictState.source = d.stale ? "cache" : "sheet";
+      wooriDictState.at = str(d.at || "");
+      wooriDictState.error = "";
+      cjUpdateWooriSyncNote();
+      cjRenderWooriDictList();
+      updateDictSummary();
+      if (uploadedFiles.length) rebuildShipments();
+      if (!silent) showNotice(`우리가게_치환사전에서 불러왔어요! (총 ${cnt}개)`, "ok");
+      return true;
+    } catch (e) {
+      wooriDictState.error = String((e && e.message) || e);
+      cjUpdateWooriSyncNote();
+      return false;
+    }
+  }
+
+  function cjUpdateWooriSyncNote() {
+    const note = document.getElementById("dictStoreNote");
+    if (!note) return;
+    if (!cjWooriActive()) { note.hidden = true; note.innerHTML = ""; return; }
+    note.hidden = false;
+    const head = "<b>🟠 우리가게</b> 주문이에요 — <b>우리가게_치환사전</b> 탭 규칙 " + cjWooriDictCount() + "개를 써요.";
+    if (wooriDictState.source === "sheet") {
+      note.innerHTML = head + " 시트에서 실시간으로 불러왔어요" + (cjWooriDictWhen() ? " (" + cjWooriDictWhen() + ")" : "") + ".";
+    } else if (wooriDictState.source === "cache") {
+      note.innerHTML = head + " 시트에 바로 연결하지 못해 최근에 불러온 사본으로 계속 사용해요" + (cjWooriDictWhen() ? " (" + cjWooriDictWhen() + ")" : "") + ".";
+    } else if (typeof cjDirectCfg === "function" && cjDirectCfg()) {
+      note.innerHTML = head + " 이 파일(PC용·고정 주소)은 비공개 시트를 직접 읽을 수 없어 내장 스냅샷을 써요. 시트에서 고친 내용은 새 파일을 받으면 반영돼요.";
+    } else {
+      note.innerHTML = head + " 시트에서 불러오지 못해 내장 스냅샷으로 계속 사용해요" + (wooriDictState.error ? " (" + escapeHtml(wooriDictState.error) + ")" : "") + ".";
+    }
+  }
+
+  function cjRenderWooriDictList() {
+    const list = document.getElementById("wooriDictList");
+    if (!list) return;
+    if (!cjWooriActive()) { list.innerHTML = ""; return; }
+    const parts = [];
+    for (const m of WOORI_DICT_MARKETS) {
+      const arr = dictStoreWoori[m].product || [];
+      if (!arr.length) continue;
+      parts.push('<div class="woori-dict-mkt">' + escapeHtml(WOORI_DICT_LABEL[m]) + " " + arr.length + "개</div>");
+      for (const r of arr) {
+        parts.push('<div class="woori-dict-row"><span>' + escapeHtml(r.match) + '</span><span class="arrow">→</span><span>' + escapeHtml(r.replace || "(삭제)") + "</span></div>");
+      }
+    }
+    list.innerHTML = parts.join("");
+  }
+
+  // 가게(주노몰/우리가게)에 따라 치환 사전 화면 전환 — 주노몰이면 기존 편집 화면 그대로
+  function cjUpdateDictStoreView() {
+    const isWoori = cjWooriActive();
+    const note = document.getElementById("dictStoreNote");
+    const wlist = document.getElementById("wooriDictList");
+    const body = document.getElementById("dictBody");
+    const parts = (body && typeof body.querySelector === "function") ? {
+      toolbar: body.querySelector(".dict-toolbar"),
+      add: body.querySelector(".dict-add"),
+      hint: body.querySelector(".dict-hint")
+    } : {};
+    const list = document.getElementById("dictList");
+    const sync = document.getElementById("dictSyncBox");
+    for (const el of [parts.toolbar, parts.add, parts.hint, list, sync]) {
+      if (el && el.style) el.style.display = isWoori ? "none" : "";
+    }
+    if (note) note.hidden = !isWoori;
+    if (wlist) wlist.hidden = !isWoori;
+    if (isWoori) {
+      cjUpdateWooriSyncNote();
+      cjRenderWooriDictList();
+    } else if (note) {
+      note.innerHTML = "";
+    }
+    updateDictSummary();
+  }
+
+  function cjWooriDictBoot() {
+    cjUpdateDictStoreView();
+    // 미니앱이면 페이지를 열 때 시트의 최신 우리가게_치환사전 규칙을 조용히 불러온다
+    try { cjLoadWooriDict({ silent: true }); } catch (e) {}
+  }
+
   let activeDictMarket = "naver";
   let activeDictKind = "product";
   let resetArmed = false;
@@ -3376,7 +3596,14 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   }
 
   function updateDictSummary() {
-    document.getElementById("dictSummary").textContent =
+    const el = document.getElementById("dictSummary");
+    if (!el) return;
+    if (cjWooriActive()) {
+      el.textContent = `우리가게_치환사전 ${cjWooriDictCount()}개 · ` +
+        WOORI_DICT_MARKETS.map(m => `${WOORI_DICT_LABEL[m]} ${dictStoreWoori[m].product.length}`).join(" · ");
+      return;
+    }
+    el.textContent =
       `네이버 ${dictStore.naver.product.length}/${dictStore.naver.option.length} · 지마켓/옥션 ${dictStore.esm.product.length}/${dictStore.esm.option.length} · 11번가 ${dictStore.st11.product.length}/${dictStore.st11.option.length} · 쿠팡 ${dictStore.coupang.product.length}/${dictStore.coupang.option.length} · 톡스토어 ${dictStore.talk.product.length}/${dictStore.talk.option.length}`;
   }
 
@@ -3956,7 +4183,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   function normalizeOptionText(text, marketKey = "naver") {
     const raw = str(text).replace(/\s+/g, " ").trim();
     if (!raw) return "";
-    const rules = getActiveRules("option", marketKey);
+    const rules = cjRulesFor("option", marketKey);
     // 1) User dictionary always wins first (exact match, then partial match)
     //    사이즈 토큰은 나중에 moveSizeFirst로 맨 앞으로 옮겨지므로, 두 순서("반투명 Free" ↔ "Free 반투명")를 모두 확인한다.
     const candidates = [raw];
@@ -4002,7 +4229,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         rawOpt = rawOpt.replace(capMatch[0], " ").replace(/\s+/g, " ").trim();
       }
     }
-    const rules = getActiveRules("option", marketKey);
+    const rules = cjRulesFor("option", marketKey);
     const normProd = str(productName).replace(/\s+/g, "").toLowerCase();
     const withCoupangCap = (s) => {
       if (!coupangCap) return s;
@@ -4083,7 +4310,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   function normalizeProductName(name, marketKey = "naver") {
     const raw = str(name).replace(/\s+/g, " ").trim();
     if (!raw) return "";
-    const rules = getActiveRules("product", marketKey);
+    const rules = cjRulesFor("product", marketKey);
     // 1) User dictionary always wins over ALL built-in rules
     for (const rule of rules) {
       const m = str(rule.match).replace(/\s+/g, " ").trim();
@@ -4398,8 +4625,19 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     });
   }
 
-  function formatProductSummary(items, market = "네이버") {
+  function formatProductSummary(items, market = "네이버", dictMarket = "") {
     const marketKey = marketToDictKey(market);
+    // 우리가게 주문이면 우리가게_치환사전의 분리 키(naverpay·lotteon·11st …) 규칙을 쓴다. 주노몰은 기존 그대로.
+    const prevWooriKey = cjWooriCtxKey;
+    cjWooriCtxKey = cjWooriActive() ? cjWooriKeyForMarket(market, dictMarket) : "";
+    try {
+      return cjFormatProductSummaryInner(items, marketKey);
+    } finally {
+      cjWooriCtxKey = prevWooriKey;
+    }
+  }
+
+  function cjFormatProductSummaryInner(items, marketKey) {
     // Group items by productNo (if present) so each main product stays with its own add-ons.
     // Within each productNo group: main items first, add-on items after, joined with ", ".
     // All entries are joined with ", ", and consecutive repeated brand names are omitted.
@@ -4576,6 +4814,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       }
     }
     if (headerIdx === -1) return null;
+    // 네이버페이 양식(64열)은 표시 마켓은 '네이버' 그대로 두고, 우리가게 사전 분리 키(naverpay)만 따로 표시한다
+    const isNaverPay = col["몰관리코드"] !== undefined || col["가맹점 부담 할인액"] !== undefined;
     const rows = [];
     for (let r = headerIdx + 1; r < aoa.length; r++) {
       const row = aoa[r] || [];
@@ -4587,6 +4827,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         || [str(row[col["(기본주소)"]]), str(row[col["(상세주소)"]])].filter(Boolean).join(" ");
       rows.push({
         market: "네이버",
+        dictMarket: isNaverPay ? "네이버페이" : "네이버",
         orderNo: str(row[col["주문번호"]]),
         orderDate: str(row[col["결제일"]] || row[col["주문일시"]] || row[col["주문일"]] || row[col["발송일"]]),
         productNo: str(row[col["상품번호"]]),
@@ -4915,6 +5156,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         if (!groups.has(key)) {
           groups.set(key, {
             market: r.market,
+            dictMarket: r.dictMarket || r.market,
             orderDate: r.orderDate || "",
             recipient: r.recipient,
             phone1: r.phone1,
@@ -4939,6 +5181,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       allRows.forEach((r, idx) => {
         groups.set(`row_${idx}`, {
           market: r.market,
+          dictMarket: r.dictMarket || r.market,
           orderDate: r.orderDate || "",
           recipient: r.recipient,
           phone1: r.phone1,
@@ -4970,7 +5213,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         phone1: g.phone1,
         zipcode: g.zipcode,
         address: g.address,
-        product: formatProductSummary(g.items, g.market),
+        product: formatProductSummary(g.items, g.market, g.dictMarket),
         invoiceQty: defaultQty,
         payCond,
         memo: (() => {
@@ -6118,6 +6361,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         if (!groups.has(key)) {
           groups.set(key, {
             market: r.market,
+            dictMarket: r.dictMarket || r.market,
             orderDate: r.orderDate || "",
             recipient: r.recipient,
             phone1: r.phone1,
@@ -6142,6 +6386,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       allRows.forEach((r, idx) => {
         groups.set(`row_${idx}`, {
           market: r.market,
+          dictMarket: r.dictMarket || r.market,
           orderDate: r.orderDate || "",
           recipient: r.recipient,
           phone1: r.phone1,
@@ -6169,7 +6414,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         phone1: g.phone1,
         zipcode: g.zipcode,
         address: g.address,
-        product: formatProductSummary(g.items, g.market),
+        product: formatProductSummary(g.items, g.market, g.dictMarket),
         invoiceQty: defaultQty,
         payCond,
         memo: g.memos.filter(x => !/^문\s*앞$/.test(str(x).trim())).join(" / "),
@@ -6617,6 +6862,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (prev === co) {
       storeState.company = co;
       updateStoreBar();
+      cjUpdateDictStoreView();
       return co;
     }
     // 지금 화면의 보내는이 값을 떠나는 사업체의 값으로 저장해 두고, 새 사업체의 보내는이로 바꾼다
@@ -6624,6 +6870,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     storeState.company = co;
     cjApplySenderInputs(co);
     updateStoreBar();
+    cjUpdateDictStoreView();
     if (deductUI.open) {
       if (deductUI.phase === "preview" && !deductUI.busy && !deductUI.dirty) cjRunPreview(false);
       else cjRenderDeductModal();
@@ -6738,6 +6985,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     cjCloseStoreAsk();
     cjApplyStoreCompany(co);
     updateStoreBar();
+    // 가게가 바뀌면 치환 사전(주노몰 치환사전 ↔ 우리가게_치환사전)도 바뀌므로 변환 결과를 다시 만든다
+    if (uploadedFiles.some(f => f && !f.error && f.rows && f.rows.length)) { try { rebuildShipments(); } catch (e) {} }
     // 물어보느라 미뤄 둔 01_원본 자동 백업이 있으면 이제 시작
     if (typeof cjBackupOriginals === "function") {
       const pending = uploadedFiles.filter(f => f && f._raw && f._raw.bytes && !f._raw.backedUp);
@@ -8548,6 +8797,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   loadSettingsUI();
   cjBindStoreUI();
+  cjWooriDictBoot();
   updateDictSummary();
   renderHistoryList();
   renderDictList();
