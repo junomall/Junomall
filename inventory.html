@@ -1197,6 +1197,69 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
 .tag.rg { background: var(--blue-bg); color: var(--blue); }
 .store-seg.kind-seg { margin-top: -2px; }
 .s-kind-split { color: var(--quiet); font-weight: 600; }
+/* ===== 판매현황 상단 필터 3묶음 — PC 1줄 인라인 세그먼트(구분선) · 좁은 화면은 자연 wrap ===== */
+.s-filter-bar {
+  --seg-divide: #DDE1E7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  background: var(--card);
+  border: 1px solid var(--seg-divide);
+  border-radius: 14px;
+  min-width: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .s-filter-bar { --seg-divide: rgb(255 255 255 / .14); }
+}
+.s-filter-bar .store-seg {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: auto;
+  grid-template-columns: none;
+  gap: 1px;
+  padding: 3px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--seg-track);
+}
+.s-filter-bar .store-seg + .store-seg::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 1px;
+  height: 18px;
+  transform: translateY(-50%);
+  background: var(--seg-divide);
+}
+.s-filter-bar .store-seg-btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .s-filter-bar { gap: 6px 8px; padding: 6px 7px; border-radius: 12px; }
+  .s-filter-bar .store-seg + .store-seg::before { display: none; }
+  .s-filter-bar .store-seg-btn {
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  /* 좁은 화면에서는 출고 구분을 짧게(일반 · 로켓) 표시 — 접근성 이름은 aria-label이 유지 */
+  .s-filter-bar #sRg [data-rg="normal"],
+  .s-filter-bar #sRg [data-rg="rocket"] { font-size: 0; letter-spacing: 0; }
+  .s-filter-bar #sRg [data-rg="normal"]::after { content: "일반"; font-size: 13px; letter-spacing: -0.01em; }
+  .s-filter-bar #sRg [data-rg="rocket"]::after { content: "로켓"; font-size: 13px; letter-spacing: -0.01em; }
+}
 @media (max-width: 560px) {
   .sales-ch-row .sub-code { font-size: 10px; white-space: normal; }
   .sales-ch-row .ch-pill { font-size: 9px; padding: 1px 4px; white-space: normal; word-break: keep-all; line-height: 1.25; }
@@ -2000,20 +2063,22 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
         <option value="qty_asc">수량 적은순</option>
       </select>
     </div>
-    <div class="store-seg" id="sStore" role="tablist" aria-label="사업체 구분">
-      <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-store="">전체</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-store="0">주노몰</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-store="1">우리가게</button>
-    </div>
-    <div class="store-seg rg-seg" id="sRg" role="tablist" aria-label="출고 구분">
-      <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-rg="">전체</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="normal">일반 출고</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="rocket">로켓그로스</button>
-    </div>
-    <div class="store-seg kind-seg" id="sKind" role="tablist" aria-label="판매 구분">
-      <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-kind="">전체</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="warehouse">창고</button>
-      <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="direct">직송</button>
+    <div class="s-filter-bar" role="group" aria-label="판매현황 필터">
+      <div class="store-seg" id="sStore" role="tablist" aria-label="사업체 구분">
+        <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-store="">전체</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-store="0">주노몰</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-store="1">우리가게</button>
+      </div>
+      <div class="store-seg rg-seg" id="sRg" role="tablist" aria-label="출고 구분">
+        <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-rg="">전체</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="normal" aria-label="일반 출고">일반 출고</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-rg="rocket" aria-label="로켓그로스">로켓그로스</button>
+      </div>
+      <div class="store-seg kind-seg" id="sKind" role="tablist" aria-label="판매 구분">
+        <button class="store-seg-btn active" type="button" role="tab" aria-selected="true" data-kind="">전체</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="warehouse">창고</button>
+        <button class="store-seg-btn" type="button" role="tab" aria-selected="false" data-kind="direct">직송</button>
+      </div>
     </div>
     <div class="l-filter-row">
       <select class="brand-select" id="sBrand" aria-label="브랜드 필터"><option value="">전체 브랜드</option></select>
