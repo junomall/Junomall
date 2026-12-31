@@ -904,7 +904,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
     padding: 10px 12px;
     margin-bottom: 10px;
   }
-  .dict-store-note[hidden], .woori-dict-list[hidden], #dictWooriReloadBtn[hidden] { display: none; }
+  .dict-store-note[hidden], .woori-dict-list[hidden], #dictWooriReloadBtn[hidden], #dictWooriSaveBtn[hidden], #dictJunoReloadBtn[hidden], #dictJunoSaveBtn[hidden] { display: none; }
   .woori-dict-list {
     display: flex;
     flex-direction: column;
@@ -1638,7 +1638,10 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           <button class="dict-tab" id="dictTabOption" type="button" role="tab" aria-selected="false">옵션명 규칙</button>
         </div>
         <div class="dict-tools">
+          <button class="btn-sm" id="dictJunoReloadBtn" type="button">시트에서 불러오기</button>
+          <button class="btn-sm" id="dictJunoSaveBtn" type="button">시트에 저장</button>
           <button class="btn-sm" id="dictWooriReloadBtn" type="button" hidden>시트에서 불러오기</button>
+          <button class="btn-sm" id="dictWooriSaveBtn" type="button" hidden>시트에 저장</button>
           <button class="btn-sm" id="dictExportBtn" type="button">백업 (JSON)</button>
           <button class="btn-sm" id="dictImportBtn" type="button">불러오기</button>
           <button class="btn-sm" id="dictResetBtn" type="button">기본값 복원</button>
@@ -3624,6 +3627,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       wooriDictState.at = str(d.at || cjWooriNowIso());
       wooriDictState.error = "";
       wooriDictState.v13 = true;
+      wooriDictState.version = str(d.version || "");
       cjUpdateWooriSyncNote();
       try { cjRenderWooriDictList(); } catch (e) {}
       try { renderDictList(); } catch (e) {}
@@ -3649,6 +3653,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         wooriDictState.at = str(d.at || "");
         wooriDictState.error = "";
         wooriDictState.v13 = false;
+        wooriDictState.version = str(d.version || "");
         cjUpdateWooriSyncNote();
         try { cjRenderWooriDictList(); } catch (e) {}
         try { renderDictList(); } catch (e) {}
@@ -3750,7 +3755,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   function cjUpdateWooriSyncNote() {
     const note = document.getElementById("dictStoreNote");
     if (!note) return;
-    if (typeof activeDictStore !== "undefined" && activeDictStore !== "woori") { note.hidden = true; note.innerHTML = ""; return; }
+    if (typeof activeDictStore !== "undefined" && activeDictStore !== "woori") return;
     note.hidden = false;
     const head = "<b>🟠 우리가게_치환사전</b> 규칙 " + cjWooriDictCount() + "개를 써요. 규칙을 고치면 바로 적용되고 이 기기에 저장돼요.";
     if (wooriDictState.source === "local") {
@@ -3796,12 +3801,20 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (mw) mw.hidden = !isW;
     const reload = document.getElementById("dictWooriReloadBtn");
     if (reload) reload.hidden = !isW;
+    const wsave = document.getElementById("dictWooriSaveBtn");
+    if (wsave) wsave.hidden = !isW;
+    const legacyJuno = cjHasLegacyJunoSync();
+    const jreload = document.getElementById("dictJunoReloadBtn");
+    if (jreload) jreload.hidden = isW || legacyJuno;
+    const jsave = document.getElementById("dictJunoSaveBtn");
+    if (jsave) jsave.hidden = isW || legacyJuno;
     const sync = document.getElementById("dictSyncBox");
     if (sync && sync.style) sync.style.display = isW ? "none" : "";
     const note = document.getElementById("dictStoreNote");
     if (note) {
-      note.hidden = !isW;
-      if (!isW) note.innerHTML = "";
+      if (isW) { note.hidden = false; cjUpdateWooriSyncNote(); }
+      else if (legacyJuno) { note.hidden = true; note.innerHTML = ""; }
+      else { note.hidden = false; cjUpdateJunoSyncNote(); }
     }
     const wlist = document.getElementById("wooriDictList");
     if (wlist) { wlist.hidden = true; wlist.innerHTML = ""; }
@@ -3813,8 +3826,21 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   function cjWooriDictBoot() {
     cjUpdateDictStoreView();
+    if (typeof fetch !== "function") return; // 연결 기능이 없는 환경(오프라인·테스트)에서는 시트 조회를 시도하지 않는다
     // 미니앱이면 페이지를 열 때 시트의 최신 우리가게_치환사전 규칙을 조용히 불러온다 (직접 편집 저장값이 있으면 유지)
-    try { cjLoadWooriDict({ silent: true }); } catch (e) {}
+    // 주노몰_치환사전은 Apps Script v14 부터 조회 가능 — 우리가게 조회가 v12/v13 버전을 돌려주면 v14 배포 전이므로 조용히 건너뛴다
+    try {
+      Promise.resolve(cjLoadWooriDict({ silent: true })).then(function () {
+        if (cjHasLegacyJunoSync()) return; // PC용·고정 주소: 기존 동기화 상자가 주노몰 사전을 맡는다
+        const v = str(wooriDictState.version || "");
+        if (wooriDictState.v13 === false || v === "v12" || v === "v13") {
+          junoDictState.v14 = false;
+          cjUpdateJunoSyncNote();
+          return;
+        }
+        return cjLoadJunoDict({ silent: true });
+      }).catch(function () {});
+    } catch (e) {}
   }
 
   let activeDictMarket = "naver";
@@ -3824,6 +3850,432 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   let dictStoreTouched = false;
   let resetArmed = false;
   let resetTimer = null;
+
+  // ===== 🟣 주노몰_치환사전 시트 동기화 (구글 시트 `주노몰_치환사전` 파일의 `치환사전` 탭, Apps Script v14) =====
+  //   · 우리가게_치환사전(v13)과 같은 방식 — 추가·수정·삭제 때 시트 자동 직저장 + [시트에 저장]·[시트에서 불러오기]
+  //   · v13 이하(아직 v14 배포 전)면 조용히 이 기기 저장만 하고 "Apps Script v14 배포 후 자동 저장돼요" 안내
+  const JUNO_DICT_MARKETS = ["naver", "esm", "st11", "coupang", "talk"];
+  const JUNO_DICT_LABEL = { naver: "네이버", esm: "지마켓/옥션", st11: "11번가", coupang: "쿠팡", talk: "톡스토어" };
+  const JUNO_DICT_LOCAL_KEY = "cj_juno_dict_v1";
+  const junoDictState = { source: "snapshot", at: "", count: 0, error: "", v14: null, sheetSavedAt: "" };
+  // PC용 HTML·고정 주소 페이지에는 예전부터 있던 '주노몰_치환사전' 시트 동기화 상자(dictSyncBox·dictSheetLoadBtn/SaveBtn)가 있다.
+  // 그 환경에서는 새 v14 자동 직저장을 돌리지 않고 기존 동기화 상자를 그대로 쓴다 (같은 시트를 두 방식으로 건드리지 않게).
+  function cjHasLegacyJunoSync() {
+    try {
+      return typeof loadDictFromSheet === "function" && typeof saveDictToSheet === "function" && !!document.getElementById("dictSheetLoadBtn");
+    } catch (e) { return false; }
+  }
+  function cjNormDictText(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  function cjDictWhenOf(at) {
+    if (!at) return "";
+    const s = String(at);
+    const m = s.match(/T(\d{2}:\d{2})/);
+    const d = s.match(/-(\d{2})-(\d{2})T/);
+    return (d ? d[1] + "/" + d[2] + " " : "") + (m ? m[1] : "");
+  }
+  function cjJunoDictCount() {
+    return JUNO_DICT_MARKETS.reduce((s, m) => s + dictStore[m].product.length + dictStore[m].option.length, 0);
+  }
+  junoDictState.count = cjJunoDictCount();
+  function cjReadJunoDictLocal() {
+    try {
+      const raw = localStorage.getItem(JUNO_DICT_LOCAL_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (o && typeof o === "object" && (o.dict || o.naver)) return o;
+    } catch (e) {}
+    return null;
+  }
+  function cjApplyJunoDictObject(src) {
+    if (!src) return 0;
+    const s = src.dict || src;
+    let count = 0;
+    for (const m of JUNO_DICT_MARKETS) {
+      const g = s[m] || {};
+      for (const kind of ["product", "option"]) {
+        const raw = Array.isArray(g[kind]) ? g[kind] : [];
+        const arr = raw
+          .map(r => Array.isArray(r) ? { match: str(r[0]), replace: str(r[1]) } : { match: str(r && r.match), replace: str(r && r.replace) })
+          .filter(r => r.match);
+        dictStore[m][kind] = arr;
+        count += arr.length;
+      }
+    }
+    junoDictState.count = count;
+    return count;
+  }
+  function cjPersistJunoDictKeys() {
+    for (const m of JUNO_DICT_MARKETS) {
+      for (const kind of ["product", "option"]) {
+        try { localStorage.setItem(DICT_KEYS[m][kind], JSON.stringify(dictStore[m][kind])); } catch (e) {}
+      }
+    }
+  }
+  function cjSaveJunoDictLocal() {
+    const at = new Date().toISOString();
+    try { localStorage.setItem(JUNO_DICT_LOCAL_KEY, JSON.stringify({ v: 1, at: at, dict: dictStore })); } catch (e) {}
+    junoDictState.source = "local";
+    junoDictState.at = at;
+    junoDictState.count = cjJunoDictCount();
+    junoDictState.error = "";
+    cjUpdateJunoSyncNote();
+  }
+  function cjClearJunoDictLocal() {
+    try { localStorage.removeItem(JUNO_DICT_LOCAL_KEY); } catch (e) {}
+  }
+  (function initJunoDictLocal() {
+    const local = cjReadJunoDictLocal();
+    if (!local) return;
+    const cnt = cjApplyJunoDictObject(local);
+    if (cnt > 0) {
+      junoDictState.source = "local";
+      junoDictState.at = str(local.at || "");
+    }
+  })();
+
+  // 시트 rows([{row,market,target,find,replace}])를 dictStore 에 통째로 반영 (빈 응답이면 0 — 기존 규칙 유지)
+  function cjApplyJunoDictRows(rows) {
+    if (!Array.isArray(rows)) return 0;
+    const next = {};
+    for (const m of JUNO_DICT_MARKETS) next[m] = { product: [], option: [] };
+    let count = 0;
+    for (const x of rows) {
+      if (!x) continue;
+      const m = str(x.market).toLowerCase();
+      if (!next[m]) continue;
+      const kind = str(x.target || x.kind || "product").toLowerCase() === "option" ? "option" : "product";
+      const find = cjNormDictText(x.find != null ? x.find : x.match);
+      if (!find) continue;
+      next[m][kind].push({ match: find, replace: cjNormDictText(x.replace) });
+      count++;
+    }
+    if (!count) return 0;
+    for (const m of JUNO_DICT_MARKETS) {
+      dictStore[m].product = next[m].product;
+      dictStore[m].option = next[m].option;
+    }
+    junoDictState.count = count;
+    return count;
+  }
+
+  function cjUpdateJunoSyncNote() {
+    const note = document.getElementById("dictStoreNote");
+    if (!note) return;
+    if (typeof activeDictStore !== "undefined" && activeDictStore !== "juno") return;
+    if (cjHasLegacyJunoSync()) { note.hidden = true; note.innerHTML = ""; return; }
+    note.hidden = false;
+    const head = "<b>🟣 주노몰_치환사전</b> 규칙 " + cjJunoDictCount() + "개를 써요. 규칙을 고치면 바로 적용되고 이 기기에 저장돼요.";
+    const when = cjDictWhenOf(junoDictState.at);
+    if (junoDictState.source === "local") {
+      note.innerHTML = head + " (앱에서 고친 내용 저장됨" + (when ? " · " + when : "") + (junoDictState.v14 === false ? " · Apps Script v14 배포 후 시트에 자동 저장돼요" : " · 시트에 자동 저장돼요") + ")";
+    } else if (junoDictState.source === "sheet") {
+      note.innerHTML = head + " 시트에서 실시간으로 불러왔어요" + (when ? " (" + when + ")" : "") + (junoDictState.v14 ? " · 추가·수정·삭제하면 시트에 바로 저장돼요." : ".");
+    } else if (junoDictState.v14 === false) {
+      note.innerHTML = head + " Apps Script v14 배포 후 시트에서 최신 규칙을 불러오고, 추가·수정·삭제하면 시트에 바로 저장돼요. 지금은 이 기기 규칙을 써요.";
+    } else {
+      note.innerHTML = head + " 시트에서 불러오지 못해 이 기기 규칙으로 계속 사용해요" + (junoDictState.error ? " (" + escapeHtml(junoDictState.error) + ")" : "") + ".";
+    }
+  }
+
+  // 시트의 현재 규칙 목록 가져오기 — 성공 {ok:true, rows:[{row,market,target,find,replace}], at, version}
+  //   · direct(PC·고정주소): Apps Script 직행 (action=wooriDict | junoDict)
+  //   · 미니앱: 백엔드 api/woori-dict | api/juno-dict 중계
+  function cjRowsFromMarketsObj(markets, marketList) {
+    const rows = [];
+    for (const m of marketList) {
+      const g = (markets && markets[m]) || {};
+      for (const kind of ["product", "option"]) {
+        const arr = Array.isArray(g[kind]) ? g[kind] : [];
+        for (const r of arr) {
+          const find = cjNormDictText(Array.isArray(r) ? r[0] : (r && r.match));
+          if (!find) continue;
+          rows.push({ row: 0, market: m, target: kind, find: find, replace: cjNormDictText(Array.isArray(r) ? r[1] : (r && r.replace)) });
+        }
+      }
+    }
+    return rows;
+  }
+  async function cjFetchDictSheet(which, opts) {
+    opts = opts || {};
+    const isW = which === "woori";
+    const needVer = isW ? 13 : 14;
+    const label = isW ? "우리가게_치환사전" : "주노몰_치환사전";
+    if (typeof fetch !== "function") return { ok: false, reason: "no_fetch", error: "연결 없음" };
+    const cfg = (typeof cjDirectCfg === "function") ? cjDirectCfg() : null;
+    const action = isW ? "wooriDict" : "junoDict";
+    let d = null, hs = 0;
+    try {
+      if (cfg) {
+        if (!cfg.token) return { ok: false, needsAuth: true, reason: "no_token" };
+        const resp = await fetch(cfg.url + "?token=" + encodeURIComponent(cfg.token) + "&action=" + action + (opts.force ? "&_=" + Date.now() : ""), { cache: "no-store" });
+        hs = resp && resp.status ? resp.status : 0;
+        try { d = await resp.json(); } catch (e) { d = null; }
+        if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      } else {
+        const resp = await fetch((isW ? "api/woori-dict" : "api/juno-dict") + (opts.force ? "?refresh=1" : ""), { cache: "no-store" });
+        hs = resp && resp.status ? resp.status : 0;
+        try { d = await resp.json(); } catch (e) { d = null; }
+      }
+    } catch (e) {
+      return { ok: false, reason: "network", error: String((e && e.message) || e) };
+    }
+    if (!d) return { ok: false, reason: "bad_response", error: "HTTP " + (hs || "?") };
+    const ver = str(d.version || "");
+    const verNum = ver ? parseInt(ver.replace(/[^0-9]/g, ""), 10) : 0;
+    if (!d.ok) {
+      const err = str(d.error || d.errorCode || "");
+      if (err === "unknown_action" || d.needsVer || (ver && verNum && verNum < needVer)) return { ok: false, needsVer: true, version: ver, reason: "old_version" };
+      if (err === "unauthorized" || err === "no_token" || err === "no_token_missing") return { ok: false, needsAuth: true, reason: "no_token" };
+      return { ok: false, reason: err || "failed", error: str(d.message || d.error || "") };
+    }
+    if (ver && verNum && verNum < needVer) return { ok: false, needsVer: true, version: ver, reason: "old_version" };
+    let rows = null;
+    if (Array.isArray(d.rows)) {
+      rows = [];
+      for (const x of d.rows) {
+        if (!x) continue;
+        const m = str(x.market).toLowerCase();
+        const t = str(x.target || x.kind || "product").toLowerCase() === "option" ? "option" : "product";
+        const find = cjNormDictText(x.find != null ? x.find : x.match);
+        if (!find) continue;
+        rows.push({ row: x.row || 0, market: m, target: t, find: find, replace: cjNormDictText(x.replace) });
+      }
+    } else if (d.markets) {
+      rows = cjRowsFromMarketsObj(d.markets, isW ? WOORI_DICT_MARKETS : JUNO_DICT_MARKETS);
+    }
+    if (!rows) return { ok: false, reason: "no_rows", version: ver };
+    return { ok: true, rows: rows, at: str(d.at || ""), version: ver };
+  }
+
+  // 시트에서 주노몰_치환사전 불러오기
+  async function cjLoadJunoDict(opts = {}) {
+    const silent = !!opts.silent;
+    // 직접 편집해 저장한 규칙이 있으면 시트로 덮어쓰지 않는다 (시트에서 불러오기는 force)
+    if (!opts.force && cjReadJunoDictLocal()) {
+      junoDictState.source = "local";
+      cjUpdateJunoSyncNote();
+      return false;
+    }
+    const r = await cjFetchDictSheet("juno", { force: opts.force });
+    if (!r.ok) {
+      if (r.needsVer) junoDictState.v14 = false;
+      junoDictState.error = r.needsAuth ? "인증값이 필요해요" : (r.error || r.reason || "failed");
+      if (junoDictState.source !== "local" && junoDictState.source !== "sheet") junoDictState.source = "snapshot";
+      cjUpdateJunoSyncNote();
+      if (!silent) {
+        if (r.needsVer) showNotice("Apps Script v14 배포 후 시트에서 최신 규칙을 불러와요 (지금은 이 기기 규칙을 써요)", "ok");
+        else if (r.needsAuth) {
+          showNotice("시트에서 불러오려면 인증값을 입력해 주세요", "warn");
+          try { if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: "주노몰_치환사전은 인증값을 입력하면 시트에서 불러올 수 있어요." }); } catch (e) {}
+        } else showNotice("주노몰_치환사전을 시트에서 불러오지 못했어요: " + junoDictState.error, "err");
+      }
+      return false;
+    }
+    const cnt = cjApplyJunoDictRows(r.rows);
+    if (!cnt) {
+      junoDictState.error = "규칙이 비어 있음";
+      cjUpdateJunoSyncNote();
+      if (!silent) showNotice("주노몰_치환사전 시트가 비어 있어 이 기기 규칙을 그대로 써요.", "warn");
+      return false;
+    }
+    if (opts.force) cjClearJunoDictLocal();
+    cjPersistJunoDictKeys(); // 오프라인으로 다시 열 때도 방금 받은 규칙을 쓴다
+    junoDictState.source = "sheet";
+    junoDictState.at = str(r.at || cjWooriNowIso());
+    junoDictState.error = "";
+    junoDictState.v14 = true;
+    junoDictState.count = cnt;
+    cjUpdateJunoSyncNote();
+    try { renderDictList(); } catch (e) {}
+    updateDictSummary();
+    if (uploadedFiles.length) rebuildShipments();
+    if (!silent) showNotice(`주노몰_치환사전에서 불러왔어요! (총 ${cnt}개)`, "ok");
+    return true;
+  }
+
+  // ── 주노몰_치환사전 시트 자동 직저장 (Apps Script v14 saveJunoDict / deleteJunoDict)
+  let cjJunoSheetQueue = Promise.resolve();
+  async function cjJunoDictSheetCall(op, payload) {
+    const action = op === "delete" ? "deleteJunoDict" : "saveJunoDict";
+    if (typeof fetch !== "function") return { ok: true, sheetSaved: false, needsV14: true, reason: "no_fetch" };
+    const cfg = (typeof cjDirectCfg === "function") ? cjDirectCfg() : null;
+    try {
+      let resp = null, d = null;
+      if (cfg) {
+        if (!cfg.token) return { ok: true, sheetSaved: false, needsV14: true, reason: "no_token" };
+        resp = await fetch(cfg.url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(Object.assign({ token: cfg.token, action: action }, payload))
+        });
+      } else {
+        resp = await fetch(op === "delete" ? "api/delete-juno-dict" : "api/save-juno-dict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      }
+      try { d = await resp.json(); } catch (e) { d = null; }
+      if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      if (d && d.ok && d.sheetSaved !== false) return Object.assign({ sheetSaved: true }, d);
+      const err = (d && (d.errorCode || d.error)) || ("http_" + (resp && resp.status ? resp.status : "?"));
+      const ver = d ? str(d.version || "") : "";
+      if (err === "unknown_action" || (d && d.needsV14) || (ver && ver !== "v14")) {
+        return { ok: true, sheetSaved: false, needsV14: true, reason: "v13" };
+      }
+      if (err === "unauthorized" || err === "no_token" || err === "no_token_missing") {
+        return { ok: true, sheetSaved: false, needsV14: true, reason: "no_token" };
+      }
+      return { ok: false, sheetSaved: false, reason: err, error: (d && (d.message || d.error)) || err };
+    } catch (e) {
+      return { ok: false, sheetSaved: false, reason: "network", error: String((e && e.message) || e) };
+    }
+  }
+
+  function cjJunoSheetSync(op, payload) {
+    const run = async () => {
+      const res = await cjJunoDictSheetCall(op, payload);
+      if (res && res.ok && res.sheetSaved) {
+        junoDictState.source = "sheet";
+        junoDictState.at = str(res.at || cjWooriNowIso());
+        junoDictState.sheetSavedAt = junoDictState.at;
+        junoDictState.error = "";
+        junoDictState.v14 = true;
+        junoDictState.count = cjJunoDictCount();
+        cjClearJunoDictLocal();
+        cjUpdateJunoSyncNote();
+        try { updateDictSummary(); } catch (e) {}
+        showNotice("주노몰_치환사전 시트에 저장됐어요!", "ok");
+        return res;
+      }
+      if (res && res.ok && res.needsV14) {
+        if (res.reason === "v13") junoDictState.v14 = false;
+        cjUpdateJunoSyncNote();
+        if (res.reason === "no_token") {
+          showNotice("시트에 저장하려면 인증값을 입력해 주세요 (이 기기에는 저장됐어요)", "warn");
+          try { if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: "주노몰_치환사전 시트 저장은 인증값을 입력하면 쓸 수 있어요." }); } catch (e) {}
+        } else {
+          showNotice("Apps Script v14 배포 후 시트에 자동 저장돼요", "ok");
+        }
+        return res;
+      }
+      cjUpdateJunoSyncNote();
+      showNotice("주노몰_치환사전을 시트에 저장하지 못했어요 — 이 기기에는 저장됐어요" + (res && res.error ? " (" + String(res.error).slice(0, 80) + ")" : ""), "warn");
+      return res;
+    };
+    cjJunoSheetQueue = cjJunoSheetQueue.then(run, run);
+    return cjJunoSheetQueue;
+  }
+
+  // ── [시트에 저장] 버튼 — 시트의 현재 규칙과 이 기기 규칙을 비교해 없는 것 추가 / 다른 것 수정 / 시트에만 있는 것 삭제
+  function cjCollectDictRules(which) {
+    const out = [];
+    if (which === "woori") {
+      for (const m of WOORI_DICT_MARKETS) {
+        for (const kind of ["product", "option"]) {
+          for (const r of (dictStoreWoori[m][kind] || [])) {
+            const find = cjNormDictText(r.match);
+            if (find) out.push({ market: m, target: kind, find: find, replace: cjNormDictText(r.replace) });
+          }
+        }
+      }
+    } else {
+      for (const m of JUNO_DICT_MARKETS) {
+        for (const kind of ["product", "option"]) {
+          for (const r of (dictStore[m][kind] || [])) {
+            const find = cjNormDictText(r.match);
+            if (find) out.push({ market: m, target: kind, find: find, replace: cjNormDictText(r.replace) });
+          }
+        }
+      }
+    }
+    return out;
+  }
+  async function cjSaveDictToSheet(which, btn) {
+    const isW = which === "woori";
+    const label = isW ? "우리가게_치환사전" : "주노몰_치환사전";
+    const needV = isW ? "13" : "14";
+    if (btn) btn.disabled = true;
+    try {
+      showNotice(label + " 시트와 비교하는 중…", "ok");
+      const fetched = await cjFetchDictSheet(which, { force: true });
+      if (!fetched.ok) {
+        if (fetched.needsAuth) {
+          showNotice("시트에 저장하려면 인증값을 입력해 주세요", "warn");
+          try { if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: label + " 시트 저장은 인증값을 입력하면 쓸 수 있어요." }); } catch (e) {}
+        } else if (fetched.needsVer) {
+          if (isW) { wooriDictState.v13 = false; cjUpdateWooriSyncNote(); } else { junoDictState.v14 = false; cjUpdateJunoSyncNote(); }
+          showNotice("Apps Script v" + needV + " 배포 후 시트에 저장할 수 있어요", "ok");
+        } else {
+          showNotice(label + " 시트 규칙을 읽지 못했어요" + (fetched.error ? " (" + String(fetched.error).slice(0, 80) + ")" : ""), "warn");
+        }
+        return { ok: false, saved: 0, failed: 0 };
+      }
+      const local = cjCollectDictRules(which);
+      try { await (isW ? cjWooriSheetQueue : cjJunoSheetQueue); } catch (e) {}
+      const sheetMap = new Map();
+      for (const r of fetched.rows) {
+        const k = r.market + "|" + r.target + "|" + r.find;
+        if (!sheetMap.has(k)) sheetMap.set(k, r);
+      }
+      const localMap = new Map();
+      for (const r of local) localMap.set(r.market + "|" + r.target + "|" + r.find, r);
+      const ops = [];
+      for (const [k, r] of localMap) {
+        const s = sheetMap.get(k);
+        if (!s) ops.push({ type: "save", payload: { market: r.market, target: r.target, find: r.find, replace: r.replace } });
+        else if (cjNormDictText(s.replace) !== r.replace) ops.push({ type: "save", payload: { market: r.market, target: r.target, find: r.find, replace: r.replace } });
+      }
+      for (const [k, s] of sheetMap) {
+        if (!localMap.has(k)) ops.push({ type: "delete", payload: { market: s.market, target: s.target, find: s.find } });
+      }
+      if (!ops.length) {
+        showNotice("이미 시트와 같아요", "ok");
+        if (isW) { wooriDictState.source = "sheet"; wooriDictState.v13 = true; cjUpdateWooriSyncNote(); }
+        else { junoDictState.source = "sheet"; junoDictState.v14 = true; junoDictState.count = cjJunoDictCount(); cjUpdateJunoSyncNote(); }
+        return { ok: true, saved: 0, failed: 0 };
+      }
+      let done = 0, failed = 0, lastAt = "", aborted = false;
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i];
+        showNotice(`${label} 시트에 저장 중… (${i + 1}/${ops.length})`, "ok");
+        const res = isW ? await cjWooriDictSheetCall(op.type, op.payload) : await cjJunoDictSheetCall(op.type, op.payload);
+        if (res && res.ok && res.sheetSaved) { done++; lastAt = str(res.at || lastAt); continue; }
+        if (res && res.ok && res.needsV14) {
+          aborted = true;
+          if (isW) wooriDictState.v13 = false; else junoDictState.v14 = false;
+          if (res.reason === "no_token") {
+            showNotice("시트에 저장하려면 인증값을 입력해 주세요", "warn");
+            try { if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: label + " 시트 저장은 인증값을 입력하면 쓸 수 있어요." }); } catch (e) {}
+          } else {
+            showNotice("Apps Script v" + needV + " 배포 후 시트에 저장할 수 있어요", "ok");
+          }
+          break;
+        }
+        failed++;
+      }
+      if (isW) cjUpdateWooriSyncNote(); else cjUpdateJunoSyncNote();
+      if (aborted) return { ok: false, saved: done, failed: failed };
+      if (failed === 0) {
+        if (isW) {
+          wooriDictState.source = "sheet"; wooriDictState.at = lastAt || cjWooriNowIso(); wooriDictState.sheetSavedAt = wooriDictState.at;
+          wooriDictState.error = ""; wooriDictState.v13 = true; wooriDictState.count = cjWooriDictCount();
+          cjClearWooriDictLocal(); cjUpdateWooriSyncNote();
+        } else {
+          junoDictState.source = "sheet"; junoDictState.at = lastAt || cjWooriNowIso(); junoDictState.sheetSavedAt = junoDictState.at;
+          junoDictState.error = ""; junoDictState.v14 = true; junoDictState.count = cjJunoDictCount();
+          cjClearJunoDictLocal(); cjUpdateJunoSyncNote();
+        }
+        try { updateDictSummary(); } catch (e) {}
+        showNotice(`${label} 시트에 저장했어요 — ${done}개 저장 · 실패 0개`, "ok");
+      } else {
+        showNotice(`${label} 시트 저장 일부 실패 — ${done}개 저장 · 실패 ${failed}개`, "warn");
+      }
+      return { ok: failed === 0, saved: done, failed: failed };
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
 
   function cjActiveRuleList() {
     if (activeDictStore === "woori") return dictStoreWoori[activeWooriMarket][activeDictKind];
@@ -3866,6 +4318,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     try {
       localStorage.setItem(DICT_KEYS[mk][kind], JSON.stringify(dictStore[mk][kind]));
     } catch {}
+    if (activeDictStore === "juno" && !cjHasLegacyJunoSync()) cjSaveJunoDictLocal();
     updateDictSummary();
   }
 
@@ -3886,6 +4339,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const arr = getActiveRules();
     const renderStore = activeDictStore;
     const renderWooriMarket = activeWooriMarket;
+    const renderJunoMarket = activeDictMarket;
     const renderKind = activeDictKind;
     list.innerHTML = "";
     if (!arr.length) {
@@ -3913,6 +4367,10 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
           // 찾을문구 수정 → oldFind 로 제자리 수정 (Apps Script v13 saveWooriDict 직저장)
           cjWooriSheetSync("save", { market: renderWooriMarket, target: renderKind, find: v, replace: arr[idx].replace, oldMarket: renderWooriMarket, oldTarget: renderKind, oldFind: prevMatch });
         }
+        if (renderStore === "juno" && !cjHasLegacyJunoSync()) {
+          // 찾을문구 수정 → oldFind 로 제자리 수정 (Apps Script v14 saveJunoDict 직저장)
+          cjJunoSheetSync("save", { market: renderJunoMarket, target: renderKind, find: v, replace: arr[idx].replace, oldMarket: renderJunoMarket, oldTarget: renderKind, oldFind: prevMatch });
+        }
         if (uploadedFiles.length) rebuildShipments();
       });
 
@@ -3925,6 +4383,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         saveRules(renderKind);
         if (renderStore === "woori") {
           cjWooriSheetSync("save", { market: renderWooriMarket, target: renderKind, find: arr[idx].match, replace: arr[idx].replace });
+        }
+        if (renderStore === "juno" && !cjHasLegacyJunoSync()) {
+          cjJunoSheetSync("save", { market: renderJunoMarket, target: renderKind, find: arr[idx].match, replace: arr[idx].replace });
         }
         if (uploadedFiles.length) rebuildShipments();
       });
@@ -3940,6 +4401,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         saveRules(renderKind);
         if (renderStore === "woori") {
           cjWooriSheetSync("delete", { market: renderWooriMarket, target: renderKind, find: removed.match });
+        }
+        if (renderStore === "juno" && !cjHasLegacyJunoSync()) {
+          cjJunoSheetSync("delete", { market: renderJunoMarket, target: renderKind, find: removed.match });
         }
         renderDictList();
         if (uploadedFiles.length) rebuildShipments();
@@ -4007,6 +4471,15 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     dictWooriReloadBtn.disabled = true;
     try { await cjLoadWooriDict({ force: true }); } finally { dictWooriReloadBtn.disabled = false; }
   });
+  const dictWooriSaveBtn = document.getElementById("dictWooriSaveBtn");
+  if (dictWooriSaveBtn) dictWooriSaveBtn.addEventListener("click", () => { cjSaveDictToSheet("woori", dictWooriSaveBtn); });
+  const dictJunoReloadBtn = document.getElementById("dictJunoReloadBtn");
+  if (dictJunoReloadBtn) dictJunoReloadBtn.addEventListener("click", async () => {
+    dictJunoReloadBtn.disabled = true;
+    try { await cjLoadJunoDict({ force: true }); } finally { dictJunoReloadBtn.disabled = false; }
+  });
+  const dictJunoSaveBtn = document.getElementById("dictJunoSaveBtn");
+  if (dictJunoSaveBtn) dictJunoSaveBtn.addEventListener("click", () => { cjSaveDictToSheet("juno", dictJunoSaveBtn); });
 
   const dictTabProduct = document.getElementById("dictTabProduct");
   const dictTabOption = document.getElementById("dictTabOption");
@@ -4055,8 +4528,11 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (isWoori) {
       // Apps Script v13 saveWooriDict 직저장 (성공·v13 배포 전 안내는 cjWooriSheetSync 가 알려 준다)
       cjWooriSheetSync("save", { market: wm, target: wk, find: mVal, replace: rVal });
-    } else {
+    } else if (cjHasLegacyJunoSync()) {
       showNotice(`[${mLabel}] 치환 규칙 "${mVal}"을(를) 저장했어요.`, "ok");
+    } else {
+      // Apps Script v14 saveJunoDict 직저장 (성공·v14 배포 전 안내는 cjJunoSheetSync 가 알려 준다)
+      cjJunoSheetSync("save", { market: activeDictMarket, target: wk, find: mVal, replace: rVal });
     }
   });
 
@@ -4813,12 +5289,16 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   // Move trailing size token to the front so "오션 블루 S, 레드 S" -> "S 오션 블루 : 1, 레드 : 1"
   // Leaves mid-option sizes like "라이너 띠너 S 블랙" untouched.
+  // 사이즈 앞 단어가 모두 색상·수식어(옵션값)일 때만 옮긴다 — "제품 선택: 체인젠워크 / 사이즈: M" 같은
+  // 모델명 뒤 사이즈는 "체인젠워크 M" 그대로 둔다 (2026-12-31 유용관 주문).
   function moveSizeFirst(text) {
     const tokens = str(text).split(/\s+/).filter(Boolean);
     if (tokens.length < 2) return str(text).trim();
     const last = tokens[tokens.length - 1];
     if (Object.prototype.hasOwnProperty.call(SIZE_ORDER, last.toUpperCase())) {
-      return [last, ...tokens.slice(0, -1)].join(" ");
+      const before = tokens.slice(0, -1);
+      if (!before.every(isOptionValueWord)) return tokens.join(" ");
+      return [last, ...before].join(" ");
     }
     return tokens.join(" ");
   }
