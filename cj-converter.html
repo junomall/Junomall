@@ -3451,7 +3451,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return out;
   }
   const dictStoreWoori = cjWooriDictFromDefaults();
-  const wooriDictState = { source: "snapshot", at: "", count: 0, error: "", tried: 0 };
+  const wooriDictState = { source: "snapshot", at: "", count: 0, error: "", tried: 0, v13: null, sheetSavedAt: "" };
   function cjWooriDictCount() {
     return WOORI_DICT_MARKETS.reduce((s, m) => s + dictStoreWoori[m].product.length + dictStoreWoori[m].option.length, 0);
   }
@@ -3529,22 +3529,36 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return (dictStore[marketKey] && dictStore[marketKey][kind]) || [];
   }
 
-  // 시트에서 읽은 데이터 반영: { 마켓: { product: [[찾을, 바꿀] | {match, replace}], option: [] } }
+  // 시트에서 읽은 데이터 반영
+  //   · Apps Script v13 action=wooriDict: { rows: [{ row, market, target, find, replace }] }
+  //   · 기존 api/dict-woori: { 마켓: { product: [[찾을, 바꿀] | {match, replace}], option: [] } } (data.markets 또는 data)
   function cjApplyWooriDict(data) {
     if (!data) return 0;
-    const src = data.markets || data;
     const next = {};
     let count = 0;
-    for (const m of WOORI_DICT_MARKETS) {
-      const g = src[m] || {};
-      next[m] = { product: [], option: [] };
-      for (const kind of ["product", "option"]) {
-        const raw = Array.isArray(g[kind]) ? g[kind] : [];
-        const arr = raw
-          .map(r => Array.isArray(r) ? { match: str(r[0]), replace: str(r[1]) } : { match: str(r && r.match), replace: str(r && r.replace) })
-          .filter(r => r.match);
-        next[m][kind] = arr;
-        count += arr.length;
+    for (const m of WOORI_DICT_MARKETS) next[m] = { product: [], option: [] };
+    if (Array.isArray(data.rows)) {
+      for (const r of data.rows) {
+        if (!r) continue;
+        const m = str(r.market).toLowerCase();
+        const kind = str(r.target || r.kind || "product").toLowerCase() === "option" ? "option" : "product";
+        const find = str(r.find != null ? r.find : r.match);
+        if (!next[m] || !find) continue;
+        next[m][kind].push({ match: find, replace: str(r.replace) });
+        count++;
+      }
+    } else {
+      const src = data.markets || data;
+      for (const m of WOORI_DICT_MARKETS) {
+        const g = src[m] || {};
+        for (const kind of ["product", "option"]) {
+          const raw = Array.isArray(g[kind]) ? g[kind] : [];
+          const arr = raw
+            .map(r => Array.isArray(r) ? { match: str(r[0]), replace: str(r[1]) } : { match: str(r && r.match), replace: str(r && r.replace) })
+            .filter(r => r.match);
+          next[m][kind] = arr;
+          count += arr.length;
+        }
       }
     }
     if (!count) return 0; // 빈 응답으로 지금 규칙을 지우지 않는다
@@ -3556,6 +3570,13 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return count;
   }
 
+  function cjWooriNowIso() {
+    const t = new Date(Date.now() + 9 * 3600 * 1000);
+    function p2(n) { return n < 10 ? "0" + n : String(n); }
+    return t.getUTCFullYear() + "-" + p2(t.getUTCMonth() + 1) + "-" + p2(t.getUTCDate()) +
+      "T" + p2(t.getUTCHours()) + ":" + p2(t.getUTCMinutes()) + ":" + p2(t.getUTCSeconds()) + "+09:00";
+  }
+
   function cjWooriDictWhen() {
     if (!wooriDictState.at) return "";
     const s = String(wooriDictState.at);
@@ -3564,7 +3585,10 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return (d ? d[1] + "/" + d[2] + " " : "") + (m ? m[1] : "");
   }
 
-  // 미니앱: 시트의 우리가게_치환사전을 백엔드로 실시간 읽기. PC/고정주소·실패 시 내장 스냅샷 유지
+  // 시트에서 우리가게_치환사전 불러오기
+  //   1) Apps Script v13 action=wooriDict 우선 (PC·고정주소는 직행 / 미니앱은 백엔드 api/woori-dict 중계)
+  //   2) 실패하면 기존 백엔드 api/dict-woori (미니앱 · gog 시트 읽기)
+  //   3) 그래도 실패하면 쓰던 규칙(또는 내장 스냅샷) 유지
   async function cjLoadWooriDict(opts = {}) {
     const silent = !!opts.silent;
     wooriDictState.tried = Date.now();
@@ -3575,22 +3599,31 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       return false;
     }
     if (typeof fetch !== "function") return false;
-    if (typeof cjDirectCfg === "function" && cjDirectCfg()) {
-      wooriDictState.source = "snapshot";
-      cjUpdateWooriSyncNote();
-      return false;
-    }
+    const cfg = (typeof cjDirectCfg === "function") ? cjDirectCfg() : null;
+    let lastErr = "";
+    // 1) Apps Script v13 action=wooriDict
     try {
-      const resp = await fetch("api/dict-woori", { cache: "no-store" });
-      let d = null;
-      try { d = await resp.json(); } catch (e) { d = null; }
-      if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || ("HTTP " + (resp && resp.status ? resp.status : "?")));
-      const cnt = cjApplyWooriDict(d.markets || d);
+      let d = null, hs = 0;
+      if (cfg) {
+        if (!cfg.token) throw new Error("인증값 없음");
+        const resp = await fetch(cfg.url + "?token=" + encodeURIComponent(cfg.token) + "&action=wooriDict", { cache: "no-store" });
+        hs = resp && resp.status ? resp.status : 0;
+        try { d = await resp.json(); } catch (e) { d = null; }
+        if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      } else {
+        const resp = await fetch("api/woori-dict" + (opts.force ? "?refresh=1" : ""), { cache: "no-store" });
+        hs = resp && resp.status ? resp.status : 0;
+        try { d = await resp.json(); } catch (e) { d = null; }
+      }
+      if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || ("HTTP " + (hs || "?")));
+      if (cfg && String(d.version || "") === "v12") throw new Error("unknown_action");
+      const cnt = cjApplyWooriDict(d);
       if (!cnt) throw new Error("규칙이 비어 있음");
       if (opts.force) cjClearWooriDictLocal();
-      wooriDictState.source = d.stale ? "cache" : "sheet";
-      wooriDictState.at = str(d.at || "");
+      wooriDictState.source = "sheet";
+      wooriDictState.at = str(d.at || cjWooriNowIso());
       wooriDictState.error = "";
+      wooriDictState.v13 = true;
       cjUpdateWooriSyncNote();
       try { cjRenderWooriDictList(); } catch (e) {}
       try { renderDictList(); } catch (e) {}
@@ -3599,11 +3632,119 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (!silent) showNotice(`우리가게_치환사전에서 불러왔어요! (총 ${cnt}개)`, "ok");
       return true;
     } catch (e) {
-      wooriDictState.error = String((e && e.message) || e);
-      cjUpdateWooriSyncNote();
-      if (!silent) showNotice("우리가게_치환사전을 시트에서 불러오지 못했어요: " + wooriDictState.error, "err");
-      return false;
+      lastErr = String((e && e.message) || e);
+      if (lastErr === "unknown_action" || /unauthorized/.test(lastErr)) wooriDictState.v13 = false;
     }
+    // 2) 기존 api/dict-woori (미니앱 백엔드 · gog 시트 읽기) — PC·고정주소에는 없다
+    if (!cfg) {
+      try {
+        const resp = await fetch("api/dict-woori" + (opts.force ? "?refresh=1" : ""), { cache: "no-store" });
+        let d = null;
+        try { d = await resp.json(); } catch (e) { d = null; }
+        if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || ("HTTP " + (resp && resp.status ? resp.status : "?")));
+        const cnt = cjApplyWooriDict(d.markets || d);
+        if (!cnt) throw new Error("규칙이 비어 있음");
+        if (opts.force) cjClearWooriDictLocal();
+        wooriDictState.source = d.stale ? "cache" : "sheet";
+        wooriDictState.at = str(d.at || "");
+        wooriDictState.error = "";
+        wooriDictState.v13 = false;
+        cjUpdateWooriSyncNote();
+        try { cjRenderWooriDictList(); } catch (e) {}
+        try { renderDictList(); } catch (e) {}
+        updateDictSummary();
+        if (uploadedFiles.length) rebuildShipments();
+        if (!silent) showNotice(`우리가게_치환사전에서 불러왔어요! (총 ${cnt}개)`, "ok");
+        return true;
+      } catch (e) {
+        const m2 = String((e && e.message) || e);
+        lastErr = lastErr && lastErr !== m2 ? lastErr + " / " + m2 : (lastErr || m2);
+      }
+    }
+    // 3) 실패 — 쓰던 규칙 유지
+    wooriDictState.error = lastErr;
+    if (wooriDictState.source !== "local" && wooriDictState.source !== "sheet" && wooriDictState.source !== "cache") {
+      wooriDictState.source = "snapshot";
+    }
+    cjUpdateWooriSyncNote();
+    if (!silent) showNotice("우리가게_치환사전을 시트에서 불러오지 못했어요: " + wooriDictState.error, "err");
+    return false;
+  }
+
+  // ── 우리가게_치환사전 시트 자동 직저장 (Apps Script v13 saveWooriDict / deleteWooriDict)
+  //    · PC·고정주소: Apps Script 직행 (cfg.url + cfg.token)
+  //    · 미니앱: 백엔드 api/save-woori-dict · api/delete-woori-dict 중계
+  //    · v12(unknown_action) · fetch 없음 · 인증값 없음 → 시트에는 못 써도 로컬 저장은 그대로 (조용히 안내)
+  let cjWooriSheetQueue = Promise.resolve();
+  async function cjWooriDictSheetCall(op, payload) {
+    const action = op === "delete" ? "deleteWooriDict" : "saveWooriDict";
+    if (typeof fetch !== "function") return { ok: true, sheetSaved: false, needsV13: true, reason: "no_fetch" };
+    const cfg = (typeof cjDirectCfg === "function") ? cjDirectCfg() : null;
+    try {
+      let resp = null, d = null;
+      if (cfg) {
+        if (!cfg.token) return { ok: true, sheetSaved: false, needsV13: true, reason: "no_token" };
+        resp = await fetch(cfg.url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(Object.assign({ token: cfg.token, action: action }, payload))
+        });
+      } else {
+        resp = await fetch(op === "delete" ? "api/delete-woori-dict" : "api/save-woori-dict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      }
+      try { d = await resp.json(); } catch (e) { d = null; }
+      if (d && d.error === "unauthorized" && typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.onAuthError();
+      if (d && d.ok && d.sheetSaved !== false) return Object.assign({ sheetSaved: true }, d);
+      const err = (d && (d.errorCode || d.error)) || ("http_" + (resp && resp.status ? resp.status : "?"));
+      if (err === "unknown_action" || (d && d.needsV13) || (d && String(d.version || "") === "v12")) {
+        return { ok: true, sheetSaved: false, needsV13: true, reason: "v12" };
+      }
+      if (err === "unauthorized" || err === "no_token" || err === "no_token_missing") {
+        return { ok: true, sheetSaved: false, needsV13: true, reason: "no_token" };
+      }
+      return { ok: false, sheetSaved: false, reason: err, error: (d && (d.message || d.error)) || err };
+    } catch (e) {
+      return { ok: false, sheetSaved: false, reason: "network", error: String((e && e.message) || e) };
+    }
+  }
+
+  function cjWooriSheetSync(op, payload) {
+    const run = async () => {
+      const res = await cjWooriDictSheetCall(op, payload);
+      if (res && res.ok && res.sheetSaved) {
+        wooriDictState.source = "sheet";
+        wooriDictState.at = str(res.at || cjWooriNowIso());
+        wooriDictState.sheetSavedAt = wooriDictState.at;
+        wooriDictState.error = "";
+        wooriDictState.v13 = true;
+        wooriDictState.count = cjWooriDictCount();
+        cjClearWooriDictLocal(); // 시트에 저장됐으니 기기 저장본은 비운다 — 다음에 열면 시트에서 최신 규칙을 읽는다
+        cjUpdateWooriSyncNote();
+        try { updateDictSummary(); } catch (e) {}
+        showNotice("우리가게_치환사전 시트에 저장됐어요!", "ok");
+        return res;
+      }
+      if (res && res.ok && res.needsV13) {
+        if (res.reason === "v12") wooriDictState.v13 = false;
+        cjUpdateWooriSyncNote();
+        if (res.reason === "no_token") {
+          showNotice("시트에 저장하려면 인증값을 입력해 주세요 (이 기기에는 저장됐어요)", "warn");
+          try { if (typeof window !== "undefined" && window.JM_AUTH) window.JM_AUTH.open({ warn: "우리가게_치환사전 시트 저장은 인증값을 입력하면 쓸 수 있어요." }); } catch (e) {}
+        } else {
+          showNotice("Apps Script v13 배포 후 시트에 자동 저장돼요", "ok");
+        }
+        return res;
+      }
+      cjUpdateWooriSyncNote();
+      showNotice("우리가게_치환사전을 시트에 저장하지 못했어요 — 이 기기에는 저장됐어요" + (res && res.error ? " (" + String(res.error).slice(0, 80) + ")" : ""), "warn");
+      return res;
+    };
+    cjWooriSheetQueue = cjWooriSheetQueue.then(run, run);
+    return cjWooriSheetQueue;
   }
 
   function cjUpdateWooriSyncNote() {
@@ -3613,9 +3754,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     note.hidden = false;
     const head = "<b>🟠 우리가게_치환사전</b> 규칙 " + cjWooriDictCount() + "개를 써요. 규칙을 고치면 바로 적용되고 이 기기에 저장돼요.";
     if (wooriDictState.source === "local") {
-      note.innerHTML = head + " (앱에서 고친 내용 저장됨" + (cjWooriDictWhen() ? " · " + cjWooriDictWhen() : "") + " · 시트 자동 저장은 아직 연결 전)";
+      note.innerHTML = head + " (앱에서 고친 내용 저장됨" + (cjWooriDictWhen() ? " · " + cjWooriDictWhen() : "") + (wooriDictState.v13 === false ? " · Apps Script v13 배포 후 시트에 자동 저장돼요" : " · 시트에 자동 저장돼요") + ")";
     } else if (wooriDictState.source === "sheet") {
-      note.innerHTML = head + " 시트에서 실시간으로 불러왔어요" + (cjWooriDictWhen() ? " (" + cjWooriDictWhen() + ")" : "") + ".";
+      note.innerHTML = head + " 시트에서 실시간으로 불러왔어요" + (cjWooriDictWhen() ? " (" + cjWooriDictWhen() + ")" : "") + (wooriDictState.v13 ? " · 추가·수정·삭제하면 시트에 바로 저장돼요." : ".");
     } else if (wooriDictState.source === "cache") {
       note.innerHTML = head + " 시트에 바로 연결하지 못해 최근에 불러온 사본으로 계속 사용해요" + (cjWooriDictWhen() ? " (" + cjWooriDictWhen() + ")" : "") + ".";
     } else if (typeof cjDirectCfg === "function" && cjDirectCfg()) {
@@ -3654,7 +3795,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     if (mj) mj.hidden = isW;
     if (mw) mw.hidden = !isW;
     const reload = document.getElementById("dictWooriReloadBtn");
-    if (reload) reload.hidden = !isW || (typeof cjDirectCfg === "function" && !!cjDirectCfg());
+    if (reload) reload.hidden = !isW;
     const sync = document.getElementById("dictSyncBox");
     if (sync && sync.style) sync.style.display = isW ? "none" : "";
     const note = document.getElementById("dictStoreNote");
@@ -3743,6 +3884,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   function renderDictList() {
     const list = document.getElementById("dictList");
     const arr = getActiveRules();
+    const renderStore = activeDictStore;
+    const renderWooriMarket = activeWooriMarket;
+    const renderKind = activeDictKind;
     list.innerHTML = "";
     if (!arr.length) {
       const empty = document.createElement("div");
@@ -3762,8 +3906,13 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       matchIn.addEventListener("change", () => {
         const v = matchIn.value.trim();
         if (!v) return;
+        const prevMatch = arr[idx].match;
         arr[idx].match = v;
-        saveRules(activeDictKind);
+        saveRules(renderKind);
+        if (renderStore === "woori") {
+          // 찾을문구 수정 → oldFind 로 제자리 수정 (Apps Script v13 saveWooriDict 직저장)
+          cjWooriSheetSync("save", { market: renderWooriMarket, target: renderKind, find: v, replace: arr[idx].replace, oldMarket: renderWooriMarket, oldTarget: renderKind, oldFind: prevMatch });
+        }
         if (uploadedFiles.length) rebuildShipments();
       });
 
@@ -3773,7 +3922,10 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       repIn.placeholder = "바꿀 이름 (빈칸이면 제거)";
       repIn.addEventListener("change", () => {
         arr[idx].replace = repIn.value.trim();
-        saveRules(activeDictKind);
+        saveRules(renderKind);
+        if (renderStore === "woori") {
+          cjWooriSheetSync("save", { market: renderWooriMarket, target: renderKind, find: arr[idx].match, replace: arr[idx].replace });
+        }
         if (uploadedFiles.length) rebuildShipments();
       });
 
@@ -3783,8 +3935,12 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       delBtn.title = "규칙 삭제";
       delBtn.textContent = "×";
       delBtn.addEventListener("click", () => {
+        const removed = arr[idx];
         arr.splice(idx, 1);
-        saveRules(activeDictKind);
+        saveRules(renderKind);
+        if (renderStore === "woori") {
+          cjWooriSheetSync("delete", { market: renderWooriMarket, target: renderKind, find: removed.match });
+        }
         renderDictList();
         if (uploadedFiles.length) rebuildShipments();
       });
@@ -3848,7 +4004,6 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
   if (dictStoreWooriBtn) dictStoreWooriBtn.addEventListener("click", () => switchDictStore("woori"));
   const dictWooriReloadBtn = document.getElementById("dictWooriReloadBtn");
   if (dictWooriReloadBtn) dictWooriReloadBtn.addEventListener("click", async () => {
-    if (typeof cjDirectCfg === "function" && cjDirectCfg()) { showNotice("이 파일(PC용·고정 주소)은 시트를 직접 불러올 수 없어요.", "warn"); return; }
     dictWooriReloadBtn.disabled = true;
     try { await cjLoadWooriDict({ force: true }); } finally { dictWooriReloadBtn.disabled = false; }
   });
@@ -3882,6 +4037,8 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       showNotice("원본 문구를 입력해 주세요.", "warn");
       return;
     }
+    const isWoori = activeDictStore === "woori";
+    const wm = activeWooriMarket, wk = activeDictKind;
     const arr = getActiveRules();
     const existing = arr.find(it => it.match === mVal);
     if (existing) {
@@ -3895,7 +4052,12 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     renderDictList();
     if (uploadedFiles.length) rebuildShipments();
     const mLabel = cjActiveMarketLabel();
-    showNotice(`[${mLabel}] 치환 규칙 "${mVal}"을(를) 저장했어요.${activeDictStore === "woori" ? " (이 기기에 저장됨)" : ""}`, "ok");
+    if (isWoori) {
+      // Apps Script v13 saveWooriDict 직저장 (성공·v13 배포 전 안내는 cjWooriSheetSync 가 알려 준다)
+      cjWooriSheetSync("save", { market: wm, target: wk, find: mVal, replace: rVal });
+    } else {
+      showNotice(`[${mLabel}] 치환 규칙 "${mVal}"을(를) 저장했어요.`, "ok");
+    }
   });
 
   document.getElementById("dictExportBtn").addEventListener("click", () => {
@@ -6922,10 +7084,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     ];
   }
   function cjBuildWooriAllOrderAoa(plan, sender) {
+    // 2026-12-31 수정: 직송을 맨 밑으로 뺐다가 빈 행을 넣지 않고 — 원래 순서(일반·직송 섞인 단일 순서) 그대로 출력
     const aoa = [WOORI_ALLORDER_HEADERS.slice()];
-    for (const it of plan.normalRows) aoa.push(cjWooriAllOrderRow(it, sender));
-    if (plan.directRows.length && plan.normalRows.length) aoa.push(new Array(16).fill(null));
-    for (const it of plan.directRows) aoa.push(cjWooriAllOrderRow(it, sender));
+    for (const it of (plan.items || [])) aoa.push(cjWooriAllOrderRow(it, sender));
     return aoa;
   }
   function cjBuildWooriAllOrderXlsx(aoa) {
@@ -6941,11 +7102,9 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         }
       }
     }
-    ws["!cols"] = [
-      { wch: 9 }, { wch: 10 }, { wch: 14 }, { wch: 15 }, { wch: 10 },
-      { wch: 44 }, { wch: 52 }, { wch: 9 }, { wch: 11 }, { wch: 26 },
-      { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 42 }, { wch: 16 }
-    ];
+    // 2026-12-31: 우리가게_전체주문은 모든 칸 너비를 기존의 3/4(0.75배)로 줄여 콤팩트하게 (CJ 송장·주노몰 전체주문은 그대로)
+    const widths = [9, 10, 14, 15, 10, 44, 52, 9, 11, 26, 10, 14, 14, 14, 42, 16];
+    ws["!cols"] = widths.map(w => ({ wch: Math.round(w * 0.75 * 100) / 100 }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
     return XLSX.write(wb, { type: "array", bookType: "xlsx" });
@@ -6975,7 +7134,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
-    let msg = `${filename} 파일(${plan.items.length}건${plan.directCount ? " · 직송 " + plan.directCount + "건 맨 밑" : ""})을 내려받았어요.`;
+    let msg = `${filename} 파일(${plan.items.length}건${plan.directCount ? " · 직송 " + plan.directCount + "건" : ""})을 내려받았어요.`;
     if (plan.unknownCostCount) msg += ` 원가 미확인 ${plan.unknownCostCount}건은 판매손익 빈칸이에요.`;
     if (plan.noSettleCount) msg += ` 정산금액 미확인 ${plan.noSettleCount}건도 빈칸이에요.`;
     if (data && data.directSource === "none" && plan.directCount) msg += " 직송단가표를 불러오지 못했어요.";
