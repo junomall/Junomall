@@ -276,7 +276,6 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   .backup-status.ok { background: var(--ok-bg); color: var(--ok); }
   .backup-status.wait { background: var(--warn-bg); color: var(--warn); }
   .backup-status.err { background: var(--err-bg); color: var(--err); }
-  .auto-backup-note[hidden] { display: none; }
 
   /* Result bar */
   .result-card { display: none; }
@@ -1587,7 +1586,6 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
             <div>
               <div class="label">드라이브 01_원본 자동 백업</div>
               <div class="desc">올린 원본 주문 엑셀을 구글 드라이브 01_원본 폴더에 자동으로 복사해 둬요 (최대 15MB)</div>
-              <div class="desc auto-backup-note" id="autoBackupStoreNote" hidden>우리가게는 자동 보관 기본 꺼짐 · 필요하면 직접 켤 수 있어요</div>
             </div>
             <label class="switch">
               <input type="checkbox" id="autoBackupOriginal" checked>
@@ -1841,7 +1839,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     document.getElementById("startNo").value = getSetting("startNo");
     document.getElementById("mergeBundles").checked = getSetting("mergeBundles") !== "false";
     document.getElementById("excelPassword").value = getSetting("excelPassword");
-    // 주노몰은 기존 저장값 그대로, 우리가게는 기본 해제(OFF) — cjSyncBackupToggle 이 체크박스·안내·요약을 한 번에 맞춘다
+    // 사업체별 저장값(둘 다 기본 켜짐) — cjSyncBackupToggle 이 체크박스·요약을 한 번에 맞춘다
     cjSyncBackupToggle();
   }
 
@@ -1858,10 +1856,10 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     const ev = el.type === "checkbox" ? "change" : "input";
     el.addEventListener(ev, () => {
       const val = el.type === "checkbox" ? String(el.checked) : el.value;
-      if (k === "autoBackupOriginal" && cjCompany() === "우리가게") {
-        // 우리가게는 자동 보관 기본 꺼짐 — 직접 켠 경우에만 이번 세션에서 동작한다(주노몰 저장값은 건드리지 않음)
-        cjWooriBackupSession = el.checked === true;
-        if (!cjWooriBackupSession) cjSetBackupStatus("", "");
+      if (k === "autoBackupOriginal") {
+        // 사업체별로 따로 저장한다(주노몰 cj_cfg_autoBackupOriginal / 우리가게 cj_cfg_woori_autoBackupOriginal) — 서로 덮어쓰지 않음
+        cjSetBackupSetting(cjCompany(), el.checked === true);
+        if (!el.checked) cjSetBackupStatus("", "");
       } else {
         setSetting(k, val);
       }
@@ -9667,28 +9665,36 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
   // ================= 💾 원본 주문 엑셀 → 드라이브 01_원본 자동 백업 (Apps Script v8 action=backupOriginal) =================
   const BACKUP_CFG_KEY = "autoBackupOriginal";
+  const BACKUP_WOORI_CFG_KEY = "cj_cfg_woori_autoBackupOriginal";
   const BACKUP_MAX_BYTES = 15 * 1024 * 1024;
   const backupUI = { busy: false };
-  // 우리가게는 01_원본 자동 보관 기본 꺼짐(OFF). 사용자가 우리가게 상태에서 체크박스를 직접 켠 경우에만 이번 세션에서 동작한다.
-  let cjWooriBackupSession = false;
 
-  // 사업체별 자동 백업 켜짐 여부
+  // 사업체별 자동 백업 켜짐 여부 — 주노몰·우리가게 모두 기본 켜짐(ON)
   //   · 주노몰   → 기존 저장값(cj_cfg_autoBackupOriginal, 없으면 기본 true) 그대로
-  //   · 우리가게 → 기본 false (직접 켰을 때만 이번 세션 true)
+  //   · 우리가게 → 전용 저장값(cj_cfg_woori_autoBackupOriginal, 없으면 기본 true)
+  //   각 사업체에서 직접 끄면 'false' 로 저장돼 그 사업체만 꺼진다(다른 사업체 저장값은 건드리지 않음)
   function cjBackupEnabledFor(company) {
-    if (company === "우리가게") return cjWooriBackupSession === true;
+    if (company === "우리가게") {
+      try { return localStorage.getItem(BACKUP_WOORI_CFG_KEY) !== "false"; } catch (e) { return true; }
+    }
     return getSetting(BACKUP_CFG_KEY) !== "false";
   }
 
-  // 체크박스 · 우리가게 안내문구 · 설정 요약을 지금 사업체 기준으로 맞춘다
+  function cjSetBackupSetting(company, on) {
+    const v = on ? "true" : "false";
+    try {
+      if (company === "우리가게") localStorage.setItem(BACKUP_WOORI_CFG_KEY, v);
+      else localStorage.setItem("cj_cfg_" + BACKUP_CFG_KEY, v);
+    } catch (e) {}
+  }
+
+  // 체크박스 · 설정 요약을 지금 사업체 기준으로 맞춘다
   function cjSyncBackupToggle() {
     const el = document.getElementById("autoBackupOriginal");
     const co = cjCompany();
     const on = cjBackupEnabledFor(co);
     if (el) el.checked = on;
-    const note = document.getElementById("autoBackupStoreNote");
-    if (note) note.hidden = co !== "우리가게";
-    if (co === "우리가게" && !on) cjSetBackupStatus("", "");
+    if (!on) cjSetBackupStatus("", "");
     updateSettingsSummary();
   }
 
