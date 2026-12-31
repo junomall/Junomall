@@ -3616,7 +3616,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         try { d = await resp.json(); } catch (e) { d = null; }
       }
       if (!d || !d.ok) throw new Error((d && (d.error || d.message)) || ("HTTP " + (hs || "?")));
-      if (cfg && String(d.version || "") === "v12") throw new Error("unknown_action");
+      if (String(d.version || "") === "v12") throw new Error("unknown_action"); // v12 는 wooriDict 가 없어 action=all 로 떨어짐
       const cnt = cjApplyWooriDict(d);
       if (!cnt) throw new Error("규칙이 비어 있음");
       if (opts.force) cjClearWooriDictLocal();
