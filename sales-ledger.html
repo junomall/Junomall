@@ -1692,13 +1692,23 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       if (r.market === "weshop") return `+${L(cShip)}${rn}`;
       return "";
     };
-    // 마진율 분모 = 매출(상품매출) 열. 쿠팡은 결제액(S)만 — 배송비(U) 제외(순수 상품매출).
-    const rowSalesTerm = (r, rn) => {
-      if (isCoupangSheet) return `${L(cPay)}${rn}`;
-      if (cSales !== -1) return `${L(cSales)}${rn}`;
+    // 마진율 분모 = 순이익에 실제로 들어간 매출(상품금액 합 + 받은 배송비 합) — 구글 시트와 같은 기준.
+    //   네이버 Q+R(제주/도서 S 제외) · 지마켓옥션 O+P · 11번가 K+L · 톡스토어 AJ+IF(BF=1,AW,0) · 쿠팡 일반 S+U
+    //   합배송 묶음은 순이익 수식에 배송비 항이 들어간 줄의 배송비만 더한다(11번가·쿠팡은 줄마다).
+    const rowDenTerms = (r, rn) => {
+      if (isCoupangSheet) return { prod: `${L(cPay)}${rn}`, ship: `${L(cCpShip)}${rn}` };
+      if (isTalkSheet) {
+        const prod = cSales !== -1 ? `${L(cSales)}${rn}` : rowBaseTerm(r, rn);
+        const ship = cShip !== -1 ? `IF(${parcelL}${rn}=1,${L(cShip)}${rn},0)` : "";
+        return { prod, ship };
+      }
+      const isCarrier = r.isShipCarrier && r.market !== "11번가";
+      if (cSales !== -1) {
+        const shipOn = r.market === "11번가" || (isCarrier && rowShipTerm(r, rn) !== "");
+        return { prod: `${L(cSales)}${rn}`, ship: shipOn && cShip !== -1 ? `${L(cShip)}${rn}` : "" };
+      }
       // 매출 열이 없는 예외 헤더는 예전처럼 정산금(+받은 배송비)으로 대체
-      const isCarrier = r.isShipCarrier && r.market !== "11번가" && !isCoupangSheet;
-      return `${rowBaseTerm(r, rn)}${isCarrier ? rowShipTerm(r, rn) : ""}`;
+      return { prod: `${rowBaseTerm(r, rn)}${isCarrier ? rowShipTerm(r, rn) : ""}`, ship: "" };
     };
     rows.forEach((r, i) => {
       const rn = dataStartRowNum + i;
@@ -1743,7 +1753,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
       }
       if (i === info.bundleFirstIdx) {
         const numParts = [];
-        const denParts = [];
+        const denProd = [];
+        const denShip = [];
         for (const ri of idxs) {
           const rr = rows[ri];
           const rn2 = dataStartRowNum + ri;
@@ -1751,8 +1762,11 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
           const isCarrier = rr.isShipCarrier && rr.market !== "11번가" && !isCoupangSheet;
           const extra = isCarrier ? rowShipTerm(rr, rn2) : "";
           numParts.push(`${base}${extra}-${costL}${rn2}-${shipCostL}${rn2}`);
-          denParts.push(rowSalesTerm(rr, rn2));
+          const dt = rowDenTerms(rr, rn2);
+          if (dt.prod) denProd.push(dt.prod);
+          if (dt.ship) denShip.push(dt.ship);
         }
+        const denParts = denProd.concat(denShip);
         cellRow[lossColIdx.net] = { f: numParts.join("+") };
         cellRow[lossColIdx.rate] = { f: `IFERROR(${netL}${rn}/(${denParts.join("+")}),"")` };
       } else {
