@@ -3697,17 +3697,26 @@ $("pDirectSave").addEventListener("click", async () => {
   }
 });
 
-// 실시간 재고조회 새로고침 (구매입력 직후 자동 호출 + 수동 호출 공용)
+// 실시간 재고조회 새로고침 (페이지 로드 자동 호출 + 구매입력 직후 + 수동 호출 공용)
+// 요청 번호를 붙여, 늦게 도착한 옛 응답이 최신 응답을 덮어쓰지 않게 한다.
+let __invLiveSeq = 0;
 window.refreshInventoryLive = async function (silent) {
   const b = $("liveRefreshBtn");
+  const mySeq = ++__invLiveSeq;
+  const restoreBtn = () => { if (b && !silent) { b.disabled = false; b.classList.remove("loading"); b.textContent = "실시간 새로고침"; } };
   if (b && !silent) { b.disabled = true; b.classList.add("loading"); b.textContent = "불러오는 중…"; }
   const fail = (msg) => { if (!silent) showGlobalToast("⚠️ " + msg, true); return false; };
   try {
-    if (typeof location !== "undefined" && /(^|\.)github\.io$/i.test(location.hostname || "") && typeof window.refreshFromSheet === "function") {
-      await window.refreshFromSheet();
-      if (!silent) showGlobalToast("✅ 실시간 재고 반영 완료");
-      return true;
+    // GitHub Pages(고정 주소) · PC용 HTML(file://) 은 로컬 백엔드가 없어 Apps Script(action=all)를 직접 읽는다.
+    // (예전에는 github.io 분기가 뒤쪽 <script>의 refreshFromSheet 가 아직 정의되기 전인 로드 시점에 빠져서,
+    //  페이지를 열면 자동 새로고침이 조용히 실패하고 2026-12-28 스냅샷이 그대로 남았다)
+    if (typeof window.refreshFromSheet === "function" && (location.protocol === "file:" || /(^|\.)github\.io$/i.test(location.hostname || ""))) {
+      const okSheet = await window.refreshFromSheet(silent);
+      restoreBtn();
+      if (!silent && okSheet !== false) showGlobalToast("✅ 실시간 재고 반영 완료");
+      return okSheet !== false;
     }
+    if (!silent) $("updatedText").textContent = "실시간 시트 불러오는 중…";
     const [rItems, rLots] = await Promise.all([
       fetch("api/live?part=items", { cache: "no-store" }),
       fetch("api/live?part=lots", { cache: "no-store" })
@@ -3723,6 +3732,7 @@ window.refreshInventoryLive = async function (silent) {
     if (!d || !d.ok || !Array.isArray(d.items)) return fail("새로고침 실패: " + ((d && d.error) || "시트 응답을 해석하지 못했어요"));
     if (!dLots || !dLots.ok || !Array.isArray(dLots.lots)) return fail("새로고침 실패: 로트 정보를 불러오지 못했어요");
     d.lots = dLots.lots;
+    if (mySeq !== __invLiveSeq) return false;   // 뒤에 시작한 새로고침이 있으면 이 응답은 버린다
 
     const lotsByName = new Map();
     (d.lots || []).forEach(l => {
@@ -3756,7 +3766,7 @@ window.refreshInventoryLive = async function (silent) {
     const keptOos = (allItems || []).filter(x => x.q <= 0 && !liveNames.has(x.n));
     allItems = liveItems.concat(keptOos);
 
-    // 요약 카드(총 재고금액·품목 수·총 수량·임박·품절)도 실시간 숫자로 다시 계산
+    // 요약 카드(총 재고금액·품목 수·총 수량·임박·품절)도 실시간 숫자로 다시 계산 (STOCKED_NAMES 포함)
     const sm = renderSummary();
     const summaryItems = (d.summary && Number(d.summary.totalItems)) || liveItems.length;
     $("updatedText").textContent = "실시간 시트 반영 · " + fmt(summaryItems) + "품목";
@@ -3766,9 +3776,11 @@ window.refreshInventoryLive = async function (silent) {
       flashSummaryCard();
       showGlobalToast("✅ 실시간 재고 반영 완료 · " + fmt(sm.qty) + "개 · " + fmt(sm.amt) + "원");
     }
-    // 실시간 재고 새로고침 버튼 → 입출고내역(구매현황·판매현황)도 조용히 같이 갱신 (방금 받았으면 생략)
+    // 재고(요약·검색 목록·필터)는 여기서 이미 다 최신이다 — 버튼을 먼저 풀고, 입출고내역(구매·판매현황)은 이어서 갱신
+    restoreBtn();
+    // 수동 새로고침이면 스로틀(방금 받았으면 생략) 없이 강제로 최신 입출고내역을 받는다
     if (typeof window.refreshPurchaseHistory === "function") {
-      try { await window.refreshPurchaseHistory({ silent: true, throttle: true }); } catch (err) {}
+      try { await window.refreshPurchaseHistory({ silent: true, throttle: !!silent }); } catch (err) {}
     }
     return true;
   } catch (e) {
@@ -3779,6 +3791,12 @@ window.refreshInventoryLive = async function (silent) {
 };
 if ($("liveRefreshBtn")) {
   $("liveRefreshBtn").addEventListener("click", () => window.refreshInventoryLive(false));
+}
+// PC용 HTML 의 refreshFromSheet 처럼 뒤쪽 <script> 에 정의된 함수가 있어야 하는 빌드라면,
+// 모든 스크립트가 준비된 뒤인 window load 시점에 자동 새로고침을 시작한다. (page load 시 조용히 실패하던 버그 수정)
+function __autoLiveRefreshOnLoad() {
+  if (location.protocol === "file:" && typeof window.refreshFromSheet !== "function") return;
+  window.refreshInventoryLive(true);
 }
 
 // ===== 판매입력 (출고 · 로켓그로스) =====
@@ -5119,8 +5137,10 @@ init();
 try { initSalesInput(); } catch (e) {}
 try { initReturnInput(); } catch (e) {}
 try { initPurchaseNameResize(); } catch (e) {}
-if (location.protocol !== "file:") {
-  window.refreshInventoryLive(true);
+if (typeof window.addEventListener === "function") {
+  window.addEventListener("load", __autoLiveRefreshOnLoad);
+} else {
+  __autoLiveRefreshOnLoad();
 }
 </script>
 
@@ -8479,13 +8499,22 @@ if (location.protocol !== "file:") {
 </script>
 
 <script>
-async function refreshFromSheet() {
+// 실시간 새로고침 — Apps Script(action=all)에서 현재고·입고로트를 한 번에 받아
+// 재고조회(요약 카드·브랜드/거래처 필터·검색 결과)와 입출고내역(구매·판매현황)을 최신으로 맞춘다.
+// ★ 재고는 받자마자 바로 다시 그리고(검색 결과 포함), 입출고내역은 이어서 갱신한다.
+//   (예전에는 입출고내역 조회가 끝나야 renderList 를 불러서, 그 사이 다른 항목을 검색하면 옛 숫자가 보였다)
+let __sheetRefreshSeq = 0;
+async function refreshFromSheet(silent) {
   const btn = document.getElementById("refreshBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "불러오는 중…"; }
+  if (btn && !silent) { btn.disabled = true; btn.textContent = "불러오는 중…"; }
+  const seq = ++__sheetRefreshSeq;
   try {
+    if (!silent) document.getElementById("updatedText").textContent = "실시간 시트 불러오는 중…";
     const r = await fetch(window.__JUNOMALL_APPS_SCRIPT_BASE__ + "?token=" + encodeURIComponent(window.JM_AUTH ? window.JM_AUTH.get() : ""));
     const d = await r.json();
     if (!d.ok) throw new Error(d.error || "조회 실패");
+    if (seq !== __sheetRefreshSeq) return true;   // 더 새로 시작한 요청이 있으면 이 응답은 버린다
+    const stamp = new Date().toLocaleTimeString("ko-KR");
     const lotsMap = {};
     (d.lots || []).forEach(l => {
       const name = String(l[0] || "").trim();
@@ -8522,38 +8551,34 @@ async function refreshFromSheet() {
     rebuilt.forEach(x => { liveCodes[x.c] = 1; });
     const oosKept = ((window.INV_DATA && window.INV_DATA.items) || []).filter(x => x.oos && !liveCodes[x.c]);
     allItems = rebuilt.concat(oosKept);
-    const stocked = allItems.filter(x => !x.oos);
-    const totalQty = stocked.reduce((s, x) => s + x.q, 0);
-    const totalAmt = stocked.reduce((s, x) => s + x.t, 0);
-    const soonCnt = allItems.filter(isSoonItem).length;
-    const oos30Cnt = allItems.filter(isOos30Item).length;
-    $("sumAmt").innerHTML = fmt(totalAmt) + '<span class="unit">원</span>';
-    $("sumItems").textContent = fmt(stocked.length);
-    $("sumQty").textContent = fmt(totalQty);
-    $("sumSoon").textContent = fmt(soonCnt) + "개";
-    $("sumOos30").textContent = fmt(oos30Cnt) + "개";
-    let histNote = "";
-    if (typeof window.refreshPurchaseHistory === "function") {
-      try {
-        const hr = await window.refreshPurchaseHistory({ silent: true, throttle: true, throttleMs: 6000 });
-        const hs = [];
-        if (hr && hr.added) hs.push("입고 " + hr.added + "건");
-        if (hr && hr.addedSales) hs.push("출고 " + hr.addedSales + "건");
-        if (hs.length) histNote = " · " + hs.join(" · ") + " 추가";
-      } catch (err) {}
-    }
-    $("updatedText").textContent = "구글 시트 실시간 동기화 완료 (" + new Date().toLocaleTimeString("ko-KR") + ")" + histNote;
+    // ★ 재고 반영 직후 곧바로 요약 카드(품절30 품목명 집합 포함)·브랜드 필터·검색 목록을 다시 그린다
+    if (typeof renderSummary === "function") renderSummary();
+    $("updatedText").textContent = "구글 시트 실시간 동기화 완료 (" + stamp + ")";
+    if (!silent && typeof flashSummaryCard === "function") flashSummaryCard();
     renderVendorSelects();
     if (typeof renderBrandOptions === "function") renderBrandOptions();
     renderList();
+    if (btn) { btn.disabled = false; btn.textContent = "실시간 새로고침"; }
+    // 이어서 입출고내역(구매현황·판매현황)도 최신화 — 수동 새로고침이면 스로틀 없이 강제로 받는다
+    if (typeof window.refreshPurchaseHistory === "function") {
+      try {
+        const hr = await window.refreshPurchaseHistory({ silent: true, force: !silent, throttle: true, throttleMs: 6000 });
+        const hs = [];
+        if (hr && hr.added) hs.push("입고 " + hr.added + "건");
+        if (hr && hr.addedSales) hs.push("출고 " + hr.addedSales + "건");
+        if (hs.length) $("updatedText").textContent = "구글 시트 실시간 동기화 완료 (" + stamp + ") · " + hs.join(" · ") + " 추가";
+      } catch (err) {}
+    }
+    return true;
   } catch (e) {
     if (e && String(e.message || e) === "unauthorized" && window.JM_AUTH) window.JM_AUTH.onAuthError();
     $("updatedText").textContent = "실시간 동기화 실패 (기본 내장 데이터 표시 중)";
+    return false;
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = "실시간 새로고침"; }
   }
 }
-document.getElementById("refreshBtn").addEventListener("click", refreshFromSheet);
+document.getElementById("refreshBtn").addEventListener("click", function () { refreshFromSheet(false); });
 </script>
 
 </body>
