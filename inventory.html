@@ -5179,9 +5179,11 @@ function initPurchaseColResize() {
       }
       function endDrag() {
         if (!drag) return;
+        const moved = !!drag.moved;
         const w = Math.round(Math.min(def.max, Math.max(def.min, drag.lastW || drag.startW)));
         drag = null;
-        try { localStorage.setItem(pcolStoreKey(def), String(w)); } catch (e) {}
+        // 실제로 끌었을 때만 저장 (핸들을 살짝 눌렀다 떼는 것만으로 너비가 저장되지 않게)
+        if (moved) { try { localStorage.setItem(pcolStoreKey(def), String(w)); } catch (e) {} }
         if (handle.classList) handle.classList.remove("active");
         if (document.body && document.body.classList) document.body.classList.remove("col-resizing");
       }
@@ -5205,6 +5207,7 @@ function initPurchaseColResize() {
         if (e && e.preventDefault) e.preventDefault();
         const x = Number(e && e.clientX) || 0;
         const w = Math.min(def.max, Math.max(def.min, Math.round(drag.startW + (x - drag.startX))));
+        drag.moved = true;
         drag.lastW = w;
         const custom = pcolCustomWidths();
         custom[def.key] = w;
@@ -5305,11 +5308,13 @@ function initListColResize() {
     if (!drag) return;
     const def = drag.def;
     const w = Math.round(Math.min(def.max, Math.max(def.min, drag.lastW || drag.startW)));
-    const moved = Math.abs((drag.lastW || drag.startW) - drag.startW) >= 2;
+    const moved = !!drag.moved;
     const handle = drag.handle;
     drag = null;
-    try { localStorage.setItem(LCOL_STORE_PREFIX + def.key, String(w)); } catch (e) {}
-    if (moved) { try { window.__invLcolDraggedAt = Date.now(); } catch (e) {} }
+    if (moved) {
+      try { localStorage.setItem(LCOL_STORE_PREFIX + def.key, String(w)); } catch (e) {}
+      try { window.__invLcolDraggedAt = Date.now(); } catch (e) {}
+    }
     if (handle && handle.classList) handle.classList.remove("active");
     if (document.body && document.body.classList) document.body.classList.remove("col-resizing");
   }
@@ -5345,6 +5350,7 @@ function initListColResize() {
     const x = Number(e && e.clientX) || 0;
     const def = drag.def;
     const w = Math.min(def.max, Math.max(def.min, Math.round(drag.startW + (x - drag.startX))));
+    drag.moved = true;
     drag.lastW = w;
     const custom = lcolCustomWidths();
     custom[def.key] = w;
