@@ -5411,6 +5411,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       rows.push({
         market: "롯데ON",
         orderNo,
+        orderId: str(row[col["주문번호"]]) || groupNo,
         orderDate: str(row[col["주문접수일시"]]),
         productNo: str(row[col["상품번호"]]),
         recipient,
@@ -5700,6 +5701,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       rows.push({
         market: "톡스토어",
         orderNo: str(row[col["결제번호"]]) || str(row[col["주문번호"]]),
+        orderId: str(row[col["주문번호"]]),
         orderDate: str(row[col["주문일"]] || row[col["배송지/수신자정보 입력일"]]),
         productNo: str(row[col["채널상품번호"]]),
         recipient,
@@ -6115,8 +6117,73 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     return { curLine: "", curSize: "" };
   }
 
+  // 비고에 붙일 주문 참조("받는분 주문번호") — 송장 1장(=주소 묶음)의 원본 주문 행에서 뽑는다.
+  //  · 롯데ON·톡스토어는 합배송/결제 묶음용 orderNo 와 별개로 실제 "주문번호"(orderId)를 쓴다
+  //  · 주문번호가 없는 파일(변환 집계·수동·11번가 신규주문 등)은 빈 배열 → 기존 비고 그대로
+  function cjShipOrderRefs(s) {
+    const out = [];
+    const seen = new Set();
+    if (!s) return out;
+    const pushRef = (recvRaw, noRaw) => {
+      const no = str(noRaw).trim();
+      if (!no) return;
+      const recv = str(recvRaw).trim();
+      const ref = (recv ? recv + " " : "") + no;
+      if (seen.has(ref)) return;
+      seen.add(ref);
+      out.push(ref);
+    };
+    const rows = Array.isArray(s._rows) ? s._rows : [];
+    for (const r of rows) {
+      if (!r) continue;
+      let no = str(r.orderId).trim();
+      if (!no) no = str(r.orderNo).trim();
+      pushRef(r.recipient || s.recipient, no);
+    }
+    if (!rows.length) {
+      let no = str(s.orderId).trim();
+      if (!no) no = str(s.orderNo).trim();
+      pushRef(s.recipient, no);
+    }
+    return out;
+  }
+
+  // 품목별 비고 끝에 " · 홍길동 20261231..., 김철수 20261231..." 를 붙인다.
+  //  · 주문 참조가 없으면 기존 비고 그대로(오류 없이 폴백)
+  //  · 비고가 CJ_DEDUCT_NOTE_MAX 를 넘으면 완전한 "받는분 주문번호" 단위로만 앞에서부터 채우고 " 외 N건"
+  const CJ_DEDUCT_NOTE_MAX = 1500;
+  function cjNoteWithOrderRefs(baseNote, refs) {
+    const base = str(baseNote).trim();
+    const list = [];
+    const seen = new Set();
+    for (const x of (refs || [])) {
+      const v = str(x).trim();
+      if (!v || seen.has(v)) continue;
+      seen.add(v);
+      list.push(v);
+    }
+    if (!list.length) return base;
+    const sep = base ? " · " : "";
+    const full = base + sep + list.join(", ");
+    if (full.length <= CJ_DEDUCT_NOTE_MAX) return full;
+    const tailFor = (n) => " 외 " + n + "건";
+    let best = "";
+    for (let k = list.length - 1; k >= 0; k--) {
+      const head = base + sep + list.slice(0, k).join(", ");
+      const cand = head + tailFor(list.length - k);
+      if (cand.length <= CJ_DEDUCT_NOTE_MAX) { best = cand; break; }
+      if (k === 0) {
+        const tail = tailFor(list.length);
+        const room = Math.max(0, CJ_DEDUCT_NOTE_MAX - tail.length);
+        best = base.slice(0, room) + tail;
+      }
+    }
+    return best;
+  }
+
   function buildPickingSummary(targetShipments = shipments) {
-    const totals = new Map(); // key: brand||fullName -> { brand, name, qty }
+    const totals = new Map(); // key: brand||fullName -> { brand, name, qty, refs }
+    const refSeen = new Map(); // key -> Set(ref)
     const seenBrands = new Set(KNOWN_BRANDS);
     // Pass 1: discover all leading brands in the batch so continuation detection is accurate
     for (const s of targetShipments) {
@@ -6134,6 +6201,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
 
     for (const s of targetShipments) {
       const entries = splitCjSummaryItems(s.product);
+      const shipRefs = cjShipOrderRefs(s);
       let curBrand = "";
       let curLine = "";
       let curSize = "";
@@ -6211,8 +6279,18 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
           fullName = GIFT_PICK_MAP[fullName].name;
         }
         const key = `${curBrand}||${fullName}`;
-        if (!totals.has(key)) totals.set(key, { brand: curBrand, name: fullName, qty: 0 });
-        totals.get(key).qty += qty;
+        if (!totals.has(key)) {
+          totals.set(key, { brand: curBrand, name: fullName, qty: 0, refs: [] });
+          refSeen.set(key, new Set());
+        }
+        const rec = totals.get(key);
+        rec.qty += qty;
+        if (shipRefs.length) {
+          const have = refSeen.get(key);
+          for (const rf of shipRefs) {
+            if (!have.has(rf)) { have.add(rf); rec.refs.push(rf); }
+          }
+        }
       }
     }
 
@@ -8315,6 +8393,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       for (const it of (g.items || [])) {
         const pickName = str(it.name).trim();
         const pickQty = Math.max(1, Math.floor(Number(it.qty) || 0));
+        const pickRefs = (it && Array.isArray(it.refs)) ? it.refs.slice() : [];
         const key = cjNormName(pickName);
         let tableRows = byA.get(key) || [];
         if (!tableRows.length) tableRows = byALoose.get(cjNormLoose(pickName)) || [];
@@ -8390,6 +8469,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
             kind: cjClassifyStatus(c.status),
             manual: !!c.manual,
             overrideKey: c.overrideKey || "",
+            orderRefs: pickRefs,
             qty: pickQty * mult,
             deductName: stockName || cname || pickName,
             included: false,
@@ -8444,11 +8524,12 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
       if (meta && meta.fileSummary) bits.push(meta.fileSummary);
       if (meta && meta.marketSummary) bits.push(meta.marketSummary);
       if (r.pickName) bits.push(r.pickName);
+      const baseNote = ((prefix ? prefix + " " : "") + bits.join(" · ")).trim();
       out.push({
         code: r.code || "",
         name: r.deductName || r.pickName || "",
         qty: Math.max(1, Math.floor(Number(r.qty) || 0)),
-        note: ((prefix ? prefix + " " : "") + bits.join(" · ")).trim()
+        note: cjNoteWithOrderRefs(baseNote, r.orderRefs)
       });
     }
     return out;
