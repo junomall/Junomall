@@ -5353,6 +5353,7 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
         market: "weshop",
         dictMarket: "weshop",
         orderNo: orderNo,
+        orderNoSynthetic: true,
         orderDate: dateInfo.dateKey,
         productNo: "",
         recipient,
@@ -6137,7 +6138,11 @@ window.__CJ_MATCH_SNAPSHOT = [["HEXA D형 카라비너 HTB 3개 세트 HTB-1 블
     for (const r of rows) {
       if (!r) continue;
       let no = str(r.orderId).trim();
-      if (!no) no = str(r.orderNo).trim();
+      // weshop(우리가게 CSV)은 실제 주문번호 열이 없어 orderNo 가 합성 해시 — 비고에 남기지 않는다
+      if (!no) {
+        if (r.orderNoSynthetic) continue;
+        no = str(r.orderNo).trim();
+      }
       pushRef(r.recipient || s.recipient, no);
     }
     if (!rows.length) {
