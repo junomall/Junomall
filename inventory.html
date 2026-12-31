@@ -251,6 +251,7 @@ button.sheet-link.loading::before {
   padding: 11px 8px;
   border-bottom: 1px solid var(--fill);
   white-space: nowrap;
+  position: relative;
 }
 .p-table th.r, .p-table td.r { text-align: right; }
 .p-table td {
@@ -290,13 +291,14 @@ button.sheet-link.loading::before {
 }
 .t-del:hover { color: var(--red); }
 .p-name-cell { position: relative; min-width: 160px; }
-/* 품목명 열 너비 조절 — 헤더 오른쪽 경계를 좌우로 잡아끌기 (localStorage 유지 · 두 번 누르면 기본 너비) */
+/* 재고표 열 너비 조절 — 헤더 오른쪽 경계를 좌우로 잡아끌기 (localStorage 유지 · 두 번 누르면 기본 너비) */
+.p-table th .th-inner { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .p-name-th { position: relative; min-width: 300px; }
 .p-name-th .th-inner { display: inline-block; padding-right: 8px; }
 .col-resize {
   position: absolute;
   top: 0;
-  right: -5px;
+  right: -8px;
   width: 16px;
   height: 100%;
   cursor: col-resize;
@@ -319,6 +321,18 @@ button.sheet-link.loading::before {
 .col-resize:hover::before, .col-resize:focus-visible::before, .col-resize.active::before { background: var(--key); opacity: .45; }
 .col-resize.active::before { opacity: .85; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-user-select: none !important; user-select: none !important; }
+/* 표의 마지막 열 핸들은 표 밖으로 삐져나가지 않게 안쪽에 둔다 */
+.col-resize.last { right: 0; }
+/* 재고조회 재고표(목록) 열 너비 조절 — 헤더 경계 드래그 · #list 의 CSS 변수로 열 너비 적용 */
+#list .list-header .sort-th { position: relative; }
+#list .list-header .sort-th .col-resize { top: -9px; bottom: -9px; height: auto; }
+#list.inv-cols-custom { overflow-x: auto; overflow-y: hidden; }
+#list.inv-cols-custom .list-header,
+#list.inv-cols-custom .item-row,
+#list.inv-cols-custom .sub-row {
+  grid-template-columns: var(--cw-code, 120px) var(--cw-name, minmax(0, 1fr)) var(--cw-qty, 54px) var(--cw-price, 74px) var(--cw-amt, 86px);
+  min-width: var(--cw-total, 0px);
+}
 .ac-list {
   position: fixed;
   background: var(--card);
@@ -1787,16 +1801,16 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; -webkit-
       <table class="p-table" id="pTable">
         <thead>
           <tr>
-            <th style="width:36px">#</th>
-            <th style="width:128px">품목코드</th>
+            <th style="width:36px" id="pThIdx"><span class="th-inner">#</span><span class="col-resize" id="pResizeIdx" role="separator" aria-orientation="vertical" aria-label="번호 열 너비 조절" title="좌우로 잡아끌어 번호 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th style="width:128px" id="pThCode"><span class="th-inner">품목코드</span><span class="col-resize" id="pResizeCode" role="separator" aria-orientation="vertical" aria-label="품목코드 열 너비 조절" title="좌우로 잡아끌어 품목코드 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
             <th class="p-name-th" id="pNameTh"><span class="th-inner">품목명 (검색 자동완성)</span><span class="col-resize" id="pNameResize" role="separator" aria-orientation="vertical" aria-label="품목명 열 너비 조절" title="좌우로 잡아끌어 품목명 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
-            <th class="r" style="width:74px">수량</th>
-            <th class="r" style="width:100px" id="pUnitHead">단가</th>
-            <th class="r" style="width:100px">공급가액</th>
-            <th class="r" style="width:88px">부가세</th>
-            <th class="r" style="width:110px">단가(VAT포함)</th>
-            <th style="width:120px">적요</th>
-            <th style="width:38px"></th>
+            <th class="r" style="width:74px" id="pThQty"><span class="th-inner">수량</span><span class="col-resize" id="pResizeQty" role="separator" aria-orientation="vertical" aria-label="수량 열 너비 조절" title="좌우로 잡아끌어 수량 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th class="r" style="width:100px" id="pUnitHead"><span class="th-inner" id="pUnitLabel">단가</span><span class="col-resize" id="pResizePrice" role="separator" aria-orientation="vertical" aria-label="단가 열 너비 조절" title="좌우로 잡아끌어 단가 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th class="r" style="width:100px" id="pThSup"><span class="th-inner">공급가액</span><span class="col-resize" id="pResizeSup" role="separator" aria-orientation="vertical" aria-label="공급가액 열 너비 조절" title="좌우로 잡아끌어 공급가액 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th class="r" style="width:88px" id="pThVat"><span class="th-inner">부가세</span><span class="col-resize" id="pResizeVat" role="separator" aria-orientation="vertical" aria-label="부가세 열 너비 조절" title="좌우로 잡아끌어 부가세 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th class="r" style="width:110px" id="pThVatUnit"><span class="th-inner">단가(VAT포함)</span><span class="col-resize" id="pResizeVatUnit" role="separator" aria-orientation="vertical" aria-label="단가(VAT포함) 열 너비 조절" title="좌우로 잡아끌어 단가(VAT포함) 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th style="width:120px" id="pThNote"><span class="th-inner">적요</span><span class="col-resize" id="pResizeNote" role="separator" aria-orientation="vertical" aria-label="적요 열 너비 조절" title="좌우로 잡아끌어 적요 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
+            <th style="width:44px" id="pThDel"><span class="col-resize last" id="pResizeDel" role="separator" aria-orientation="vertical" aria-label="삭제 열 너비 조절" title="좌우로 잡아끌어 삭제 칸 넓히기 · 두 번 누르면 기본 너비"></span></th>
           </tr>
         </thead>
         <tbody id="pBody"></tbody>
@@ -2944,11 +2958,11 @@ function renderList() {
   const arrow = k => (sortKey === k ? (sortDir === "asc" ? " ▲" : " ▼") : "");
   const headerBar =
     '<div class="list-header">' +
-      '<button class="sort-th left' + (sortKey === "code" ? " active" : "") + '" type="button" data-sort="code">코드' + arrow("code") + '</button>' +
-      '<button class="sort-th left' + (sortKey === "name" ? " active" : "") + '" type="button" data-sort="name">품목명' + arrow("name") + '</button>' +
-      '<button class="sort-th' + (sortKey === "qty" ? " active" : "") + '" type="button" data-sort="qty">수량' + arrow("qty") + '</button>' +
-      '<button class="sort-th' + (sortKey === "price" ? " active" : "") + '" type="button" data-sort="price">입고단가' + arrow("price") + '</button>' +
-      '<button class="sort-th' + (sortKey === "amt" ? " active" : "") + '" type="button" data-sort="amt">재고금액' + arrow("amt") + '</button>' +
+      '<button class="sort-th left' + (sortKey === "code" ? " active" : "") + '" type="button" data-sort="code">코드' + arrow("code") + lcolHandleHtml("code") + '</button>' +
+      '<button class="sort-th left' + (sortKey === "name" ? " active" : "") + '" type="button" data-sort="name">품목명' + arrow("name") + lcolHandleHtml("name") + '</button>' +
+      '<button class="sort-th' + (sortKey === "qty" ? " active" : "") + '" type="button" data-sort="qty">수량' + arrow("qty") + lcolHandleHtml("qty") + '</button>' +
+      '<button class="sort-th' + (sortKey === "price" ? " active" : "") + '" type="button" data-sort="price">입고단가' + arrow("price") + lcolHandleHtml("price") + '</button>' +
+      '<button class="sort-th' + (sortKey === "amt" ? " active" : "") + '" type="button" data-sort="amt">재고금액' + arrow("amt") + lcolHandleHtml("amt", true) + '</button>' +
     '</div>';
 
   el.innerHTML = headerBar + slice.map(it => {
@@ -3226,6 +3240,10 @@ document.querySelectorAll(".stat").forEach(btn => {
 });
 $("moreBtn").addEventListener("click", () => { showCount += 60; renderList(); });
 $("list").addEventListener("click", e => {
+  if (!e.target || !e.target.closest) return;
+  // 열 너비 조절 핸들(드래그)은 정렬 클릭으로 처리하지 않는다
+  if (e.target.closest(".col-resize")) return;
+  if (window.__invLcolDraggedAt && (Date.now() - window.__invLcolDraggedAt) < 400) return;
   const sortBtn = e.target.closest(".sort-th");
   if (sortBtn) {
     toggleSort(sortBtn.dataset.sort);
@@ -3341,7 +3359,7 @@ function showToast(msg) {
 
 function renderPurchase() {
   const taxType = $("pTaxType").value;
-  $("pUnitHead").textContent = taxType === "vat_incl" ? "단가(포함입력)" : "단가(별도)";
+  $("pUnitLabel").textContent = taxType === "vat_incl" ? "단가(포함입력)" : "단가(별도)";
   const body = $("pBody");
   let totQty = 0, totSup = 0, totVat = 0, totAll = 0;
 
@@ -5049,84 +5067,288 @@ document.addEventListener("click", e => {
   if (e.target && e.target.closest && !e.target.closest("#sRetSearch, #sRetAc")) hideReturnAc();
 });
 
-// ===== 구매입력 품목명 열 너비 조절 =====
-// 테이블 '품목명' 헤더 오른쪽 경계를 좌우로 잡아끌어 열을 넓히고, 너비는 localStorage에 기억한다.
-// 두 번 누르면 기본 너비로 복원. (pointer 이벤트 → PC 마우스·태블릿 터치 모두 동작)
+// ===== 재고표 열 너비 조절 (구매입력 표 전체 열 + 재고조회 재고표 목록) =====
+// 헤더 각 열의 오른쪽 경계를 좌우로 잡아끌어 열을 넓히고, 너비는 열별로 localStorage에 기억한다.
+// 두 번 누르면 그 열을 기본 너비로 복원. (pointer 이벤트 → PC 마우스·태블릿 터치 모두 동작)
 const PCOL_NAME_KEY = "inv_pcol_name_w";
 const PCOL_NAME_DEFAULT = 300;
 const PCOL_NAME_MIN = 160;
 const PCOL_NAME_MAX = 1200;
-const PCOL_NAME_BASE = 800;   // 품목명 외 나머지 열(고정 폭 합 794px) + 여유
+const PCOL_NAME_BASE = 800;   // 품목명 외 나머지 열(고정 폭 합 800px)
+// 구매입력 표(pTable) 전체 열 — 기본 너비 합(품목명 300 포함) 1100px, 품목명 외 합 800px
+const PCOL_DEFS = [
+  { key: "idx",     thId: "pThIdx",     hId: "pResizeIdx",     w: 36,  min: 26, max: 200,  label: "번호" },
+  { key: "code",    thId: "pThCode",    hId: "pResizeCode",    w: 128, min: 64, max: 500,  label: "품목코드" },
+  { key: "name",    thId: "pNameTh",    hId: "pNameResize",    w: PCOL_NAME_DEFAULT, min: PCOL_NAME_MIN, max: PCOL_NAME_MAX, label: "품목명", storeKey: PCOL_NAME_KEY },
+  { key: "qty",     thId: "pThQty",     hId: "pResizeQty",     w: 74,  min: 48, max: 300,  label: "수량" },
+  { key: "price",   thId: "pUnitHead",  hId: "pResizePrice",   w: 100, min: 84, max: 400,  label: "단가" },
+  { key: "sup",     thId: "pThSup",     hId: "pResizeSup",     w: 100, min: 68, max: 400,  label: "공급가액" },
+  { key: "vat",     thId: "pThVat",     hId: "pResizeVat",     w: 88,  min: 56, max: 400,  label: "부가세" },
+  { key: "vatunit", thId: "pThVatUnit", hId: "pResizeVatUnit", w: 110, min: 88, max: 400,  label: "단가(VAT포함)" },
+  { key: "note",    thId: "pThNote",    hId: "pResizeNote",    w: 120, min: 60, max: 600,  label: "적요" },
+  { key: "del",     thId: "pThDel",     hId: "pResizeDel",     w: 44,  min: 36, max: 120,  label: "삭제" }
+];
+const PCOL_ORIG = {};   // 열별 원래 인라인 width (품목명은 "" → CSS .p-name-th 300px)
 
-function pcolStoredWidth() {
+function pcolDefOf(key) {
+  for (let i = 0; i < PCOL_DEFS.length; i++) if (PCOL_DEFS[i].key === key) return PCOL_DEFS[i];
+  return null;
+}
+function pcolStoreKey(def) { return def.storeKey || ("inv_pcol_w_" + def.key); }
+function pcolStoredWidth(def) {
+  const d = def || pcolDefOf("name");
   try {
-    const v = Math.round(Number(localStorage.getItem(PCOL_NAME_KEY)));
-    if (v >= PCOL_NAME_MIN && v <= PCOL_NAME_MAX) return v;
+    const v = Math.round(Number(localStorage.getItem(pcolStoreKey(d))));
+    if (v >= d.min && v <= d.max) return v;
   } catch (e) {}
   return 0;
 }
-function applyPurchaseNameWidth(w) {
-  const th = $("pNameTh");
-  if (!th || !th.style) return;
+function pcolCustomWidths() {
+  const out = {};
+  for (let i = 0; i < PCOL_DEFS.length; i++) {
+    const w = pcolStoredWidth(PCOL_DEFS[i]);
+    if (w) out[PCOL_DEFS[i].key] = w;
+  }
+  return out;
+}
+// 저장된 값이 하나라도 있으면 표를 고정 너비 레이아웃으로: 품목명을 지정하지 않았으면 품목명이 남는 폭을 흡수한다
+function pcolTableMin(custom) {
+  let min = PCOL_NAME_BASE + (custom.name || PCOL_NAME_DEFAULT);
+  for (let i = 0; i < PCOL_DEFS.length; i++) {
+    const d = PCOL_DEFS[i];
+    if (d.key === "name") continue;
+    if (custom[d.key]) min += custom[d.key] - d.w;
+  }
+  return min;
+}
+function applyPurchaseColWidths(custom) {
   const tbl = $("pTable");
-  if (w && w >= PCOL_NAME_MIN) {
-    const px = Math.round(Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, w)));
-    th.style.width = px + "px";
-    th.style.minWidth = px + "px";
-    if (tbl && tbl.style) tbl.style.minWidth = (PCOL_NAME_BASE + px) + "px";
+  if (!custom) custom = pcolCustomWidths();
+  const any = Object.keys(custom).length > 0;
+  for (let i = 0; i < PCOL_DEFS.length; i++) {
+    const d = PCOL_DEFS[i];
+    const th = $(d.thId);
+    if (!th || !th.style) continue;
+    if (!(d.thId in PCOL_ORIG)) PCOL_ORIG[d.thId] = th.style.width || "";
+    const w = custom[d.key];
+    if (w) {
+      const px = Math.round(Math.min(d.max, Math.max(d.min, w)));
+      th.style.width = px + "px";
+      th.style.minWidth = px + "px";
+    } else if (d.key === "name") {
+      // 품목명 저장값 없음 → CSS 기본(고정 레이아웃에서는 남는 폭을 흡수)
+      th.style.width = "";
+      th.style.minWidth = "";
+    } else {
+      const orig = PCOL_ORIG[d.thId] || (d.w + "px");
+      th.style.width = any ? orig : PCOL_ORIG[d.thId];
+      th.style.minWidth = any ? orig : "";
+    }
+  }
+  if (!tbl || !tbl.style) return;
+  if (any) {
+    const min = pcolTableMin(custom);
+    tbl.style.tableLayout = "fixed";
+    tbl.style.minWidth = min + "px";
+    // 품목명을 직접 지정했으면 표 전체 폭도 그 합으로 고정(정확한 px), 아니면 100% 유지하고 품목명이 늘어난다
+    tbl.style.width = custom.name ? (min + "px") : "";
   } else {
-    th.style.width = "";
-    th.style.minWidth = "";
-    if (tbl && tbl.style) tbl.style.minWidth = "";
+    tbl.style.tableLayout = "";
+    tbl.style.minWidth = "";
+    tbl.style.width = "";
   }
 }
-function initPurchaseNameResize() {
-  const th = $("pNameTh");
-  const handle = $("pNameResize");
-  if (!th || !handle || !handle.addEventListener) return;
-  applyPurchaseNameWidth(pcolStoredWidth());
-  if (handle.__pcolBound) return;
-  handle.__pcolBound = true;
+function initPurchaseColResize() {
+  applyPurchaseColWidths();
+  for (let i = 0; i < PCOL_DEFS.length; i++) {
+    (function (def) {
+      const th = $(def.thId);
+      const handle = $(def.hId);
+      if (!th || !handle || !handle.addEventListener) return;
+      if (handle.__pcolBound) return;
+      handle.__pcolBound = true;
+      let drag = null;
+
+      function widthNow() {
+        try {
+          const r = th.getBoundingClientRect ? th.getBoundingClientRect() : null;
+          if (r && r.width > 0) return r.width;
+        } catch (e) {}
+        const cur = parseFloat(th.style && th.style.width);
+        return cur > 0 ? cur : def.w;
+      }
+      function endDrag() {
+        if (!drag) return;
+        const w = Math.round(Math.min(def.max, Math.max(def.min, drag.lastW || drag.startW)));
+        drag = null;
+        try { localStorage.setItem(pcolStoreKey(def), String(w)); } catch (e) {}
+        if (handle.classList) handle.classList.remove("active");
+        if (document.body && document.body.classList) document.body.classList.remove("col-resizing");
+      }
+
+      handle.addEventListener("pointerdown", function (e) {
+        if (e && e.pointerType === "mouse" && e.button != null && e.button !== 0) return;
+        if (e && e.preventDefault) e.preventDefault();
+        const x = Number(e && e.clientX) || 0;
+        drag = { startX: x, startW: widthNow(), lastW: 0 };
+        drag.lastW = Math.round(drag.startW);
+        if (handle.classList) handle.classList.add("active");
+        if (document.body && document.body.classList) document.body.classList.add("col-resizing");
+        try { if (handle.setPointerCapture && e && e.pointerId != null) handle.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      handle.addEventListener("dblclick", function () {
+        try { localStorage.removeItem(pcolStoreKey(def)); } catch (e) {}
+        applyPurchaseColWidths();
+      });
+      document.addEventListener("pointermove", function (e) {
+        if (!drag) return;
+        if (e && e.preventDefault) e.preventDefault();
+        const x = Number(e && e.clientX) || 0;
+        const w = Math.min(def.max, Math.max(def.min, Math.round(drag.startW + (x - drag.startX))));
+        drag.lastW = w;
+        const custom = pcolCustomWidths();
+        custom[def.key] = w;
+        applyPurchaseColWidths(custom);
+      });
+      document.addEventListener("pointerup", endDrag);
+      document.addEventListener("pointercancel", endDrag);
+    })(PCOL_DEFS[i]);
+  }
+}
+
+// ===== 재고조회 재고표(목록) 열 너비 조절 =====
+// 목록 헤더(.list-header) 각 열 경계의 핸들을 좌우로 잡아끌어 너비 조절 — #list 의 CSS 변수(--cw-*)로 적용.
+// 너비는 localStorage['inv_lcol_w_<열>'] 에 기억하고, 두 번 누르면 기본 너비로 복원.
+const LCOL_STORE_PREFIX = "inv_lcol_w_";
+const LCOL_DEFS = [
+  { key: "code",  label: "코드",     w: 120, min: 56,  max: 400 },
+  { key: "name",  label: "품목명",   w: 300, min: 120, max: 900, flex: true },
+  { key: "qty",   label: "수량",     w: 54,  min: 44,  max: 260 },
+  { key: "price", label: "입고단가", w: 74,  min: 56,  max: 320 },
+  { key: "amt",   label: "재고금액", w: 86,  min: 60,  max: 380 }
+];
+const LCOL_PAD = 28;   // 좌우 패딩 14px × 2
+const LCOL_GAP = 32;   // 열 간격 8px × 4
+
+function lcolDefOf(key) {
+  for (let i = 0; i < LCOL_DEFS.length; i++) if (LCOL_DEFS[i].key === key) return LCOL_DEFS[i];
+  return null;
+}
+function lcolHandleHtml(key, last) {
+  const d = lcolDefOf(key);
+  if (!d) return "";
+  return '<span class="col-resize' + (last ? " last" : "") + '" data-col="' + key + '" role="separator" aria-orientation="vertical" aria-label="' + d.label + ' 열 너비 조절" title="좌우로 잡아끌어 ' + d.label + ' 칸 넓히기 · 두 번 누르면 기본 너비"></span>';
+}
+function lcolStoredWidth(key) {
+  const d = lcolDefOf(key);
+  if (!d) return 0;
+  try {
+    const v = Math.round(Number(localStorage.getItem(LCOL_STORE_PREFIX + key)));
+    if (v >= d.min && v <= d.max) return v;
+  } catch (e) {}
+  return 0;
+}
+function lcolCustomWidths() {
+  const out = {};
+  for (let i = 0; i < LCOL_DEFS.length; i++) {
+    const w = lcolStoredWidth(LCOL_DEFS[i].key);
+    if (w) out[LCOL_DEFS[i].key] = w;
+  }
+  return out;
+}
+function lcolSetVar(el, name, val) {
+  if (!el || !el.style) return;
+  try {
+    if (typeof el.style.setProperty === "function") el.style.setProperty(name, val);
+    else el.style[name] = val;
+  } catch (e) {}
+}
+function applyListColWidths(custom) {
+  const box = $("list");
+  if (!box || !box.style) return;
+  if (!custom) custom = lcolCustomWidths();
+  const any = Object.keys(custom).length > 0;
+  if (box.classList && box.classList.toggle) box.classList.toggle("inv-cols-custom", any);
+  let total = 0;
+  for (let i = 0; i < LCOL_DEFS.length; i++) {
+    const d = LCOL_DEFS[i];
+    const w = custom[d.key];
+    if (w) {
+      lcolSetVar(box, "--cw-" + d.key, w + "px");
+      total += w;
+    } else if (d.flex) {
+      // 품목명: 지정 전에는 남는 폭을 다 쓰고(1fr), 지정 열이 있을 때는 최소 폭을 보장
+      lcolSetVar(box, "--cw-" + d.key, any ? ("minmax(" + d.min + "px, 1fr)") : "");
+      total += d.min;
+    } else {
+      lcolSetVar(box, "--cw-" + d.key, "");
+      total += d.w;
+    }
+  }
+  lcolSetVar(box, "--cw-total", any ? ((total + LCOL_PAD + LCOL_GAP) + "px") : "");
+}
+function initListColResize() {
+  applyListColWidths();
+  const box = $("list");
+  if (!box || !box.addEventListener || box.__lcolBound) return;
+  box.__lcolBound = true;
   let drag = null;
 
-  function widthNow() {
+  function widthNow(def, btn) {
     try {
-      const r = th.getBoundingClientRect ? th.getBoundingClientRect() : null;
+      const r = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : null;
       if (r && r.width > 0) return r.width;
     } catch (e) {}
-    const cur = parseFloat(th.style && th.style.width);
-    return cur > 0 ? cur : PCOL_NAME_DEFAULT;
+    return lcolStoredWidth(def.key) || def.w || def.min;
   }
   function endDrag() {
     if (!drag) return;
-    const w = Math.round(Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, drag.lastW || drag.startW)));
+    const def = drag.def;
+    const w = Math.round(Math.min(def.max, Math.max(def.min, drag.lastW || drag.startW)));
+    const moved = Math.abs((drag.lastW || drag.startW) - drag.startW) >= 2;
+    const handle = drag.handle;
     drag = null;
-    try { localStorage.setItem(PCOL_NAME_KEY, String(w)); } catch (e) {}
-    if (handle.classList) handle.classList.remove("active");
+    try { localStorage.setItem(LCOL_STORE_PREFIX + def.key, String(w)); } catch (e) {}
+    if (moved) { try { window.__invLcolDraggedAt = Date.now(); } catch (e) {} }
+    if (handle && handle.classList) handle.classList.remove("active");
     if (document.body && document.body.classList) document.body.classList.remove("col-resizing");
   }
 
-  handle.addEventListener("pointerdown", function (e) {
+  box.addEventListener("pointerdown", function (e) {
+    const t = e && e.target;
+    const h = t && t.closest ? t.closest(".col-resize") : null;
+    if (!h || !h.getAttribute) return;
+    const def = lcolDefOf(h.getAttribute("data-col") || "");
+    if (!def) return;
     if (e && e.pointerType === "mouse" && e.button != null && e.button !== 0) return;
     if (e && e.preventDefault) e.preventDefault();
+    const btn = h.closest ? h.closest(".sort-th") : null;
     const x = Number(e && e.clientX) || 0;
-    drag = { startX: x, startW: widthNow(), lastW: 0 };
+    drag = { def: def, handle: h, startX: x, startW: widthNow(def, btn), lastW: 0 };
     drag.lastW = Math.round(drag.startW);
-    if (handle.classList) handle.classList.add("active");
+    if (h.classList) h.classList.add("active");
     if (document.body && document.body.classList) document.body.classList.add("col-resizing");
-    try { if (handle.setPointerCapture && e && e.pointerId != null) handle.setPointerCapture(e.pointerId); } catch (err) {}
+    try { if (h.setPointerCapture && e && e.pointerId != null) h.setPointerCapture(e.pointerId); } catch (err) {}
   });
-  handle.addEventListener("dblclick", function () {
-    try { localStorage.removeItem(PCOL_NAME_KEY); } catch (e) {}
-    applyPurchaseNameWidth(0);
+  box.addEventListener("dblclick", function (e) {
+    const t = e && e.target;
+    const h = t && t.closest ? t.closest(".col-resize") : null;
+    if (!h || !h.getAttribute) return;
+    const def = lcolDefOf(h.getAttribute("data-col") || "");
+    if (!def) return;
+    try { localStorage.removeItem(LCOL_STORE_PREFIX + def.key); } catch (err) {}
+    applyListColWidths();
   });
   document.addEventListener("pointermove", function (e) {
     if (!drag) return;
     if (e && e.preventDefault) e.preventDefault();
     const x = Number(e && e.clientX) || 0;
-    const w = Math.min(PCOL_NAME_MAX, Math.max(PCOL_NAME_MIN, Math.round(drag.startW + (x - drag.startX))));
+    const def = drag.def;
+    const w = Math.min(def.max, Math.max(def.min, Math.round(drag.startW + (x - drag.startX))));
     drag.lastW = w;
-    applyPurchaseNameWidth(w);
+    const custom = lcolCustomWidths();
+    custom[def.key] = w;
+    applyListColWidths(custom);
   });
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
@@ -5136,7 +5358,8 @@ function initPurchaseNameResize() {
 init();
 try { initSalesInput(); } catch (e) {}
 try { initReturnInput(); } catch (e) {}
-try { initPurchaseNameResize(); } catch (e) {}
+try { initPurchaseColResize(); } catch (e) {}
+try { initListColResize(); } catch (e) {}
 if (typeof window.addEventListener === "function") {
   window.addEventListener("load", __autoLiveRefreshOnLoad);
 } else {
